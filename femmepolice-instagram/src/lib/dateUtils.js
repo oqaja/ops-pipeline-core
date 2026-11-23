@@ -76,6 +76,33 @@ function isSameDateInTimezone(value, now, timezone) {
   return y === nowParts.year && m === nowParts.month && d === nowParts.day;
 }
 
+/**
+ * Bandingin TANGGAL (serial Sheets / "dd-Agu-yyyy" / "dd/mm/yyyy") sama hari ini di timezone tertentu.
+ * Balikin -1 (sebelum hari ini), 0 (hari ini), 1 (setelah hari ini), atau null kalau gagal di-parse.
+ */
+function compareDateToToday(value, now, timezone) {
+  let y, m, d;
+  if (isSheetsSerialNumber(value)) {
+    const date = serialToDate(value);
+    y = date.getUTCFullYear();
+    m = date.getUTCMonth();
+    d = date.getUTCDate();
+  } else if (typeof value === "string" && value.trim() !== "") {
+    const parts = value.trim().split(/[\/\-\s]+/).filter(Boolean);
+    if (parts.length < 3) return null;
+    const yearFirst = /^\d{4}$/.test(parts[0]);
+    d = parseInt(yearFirst ? parts[2] : parts[0], 10);
+    m = parseMonthToken(parts[1]);
+    y = parseInt(yearFirst ? parts[0] : parts[2], 10);
+    if (isNaN(d) || isNaN(m) || isNaN(y)) return null;
+  } else {
+    return null;
+  }
+  const n = getDatePartsInTimezone(now, timezone);
+  const a = y * 10000 + m * 100 + d, b = n.year * 10000 + n.month * 100 + n.day;
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
 /** Ambil { year, month(0-indexed), day, hour, minute } "now" pada suatu timezone. */
 function getDatePartsInTimezone(date, timezone) {
   const formatter = new Intl.DateTimeFormat("en-US", {
@@ -174,6 +201,7 @@ module.exports = {
   nowMinutesInTimezone,
   parseFlexibleDate,
   getDatePartsInTimezone,
+  compareDateToToday,
 };
 
 /** Format Date jadi "YYYY-MM-DD HH:mm:ss" di timezone Asia/Jakarta (WIB), biar Sheets kenali sebagai tanggal beneran (bukan teks ISO). */

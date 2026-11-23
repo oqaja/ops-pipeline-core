@@ -11,6 +11,14 @@ const { kirimCreatePostKeBuffer, kirimEditPostKeBuffer, cekStatusPost } = requir
 const { bacaGridInsightTiktok, cariVideoIdByWaktu } = require("./tiktokInsightMatcher");
 const { ekstrakIdTiktok } = require("./tiktokLink");
 
+// "Upload sekarang" dari TIMELINE KALENDER: nomor baris + judul dari client_payload (env FORCE_ROW / FORCE_TITLE).
+// Baris itu dikirim ke Buffer ±3 menit lagi kalau jadwal di sheet udah lewat / jam kosong.
+function isForcedRow(nomorBaris, judul) {
+  const r = parseInt(String(process.env.FORCE_ROW || "").trim(), 10);
+  return r >= 2 && nomorBaris === r && String(judul || "").trim() === String(process.env.FORCE_TITLE || "").trim();
+}
+const PAKSA_JEDA_MS = 3 * 60 * 1000;
+
 // Kalau response GraphQL Buffer berisi error NOT_FOUND, anggap post sudah publish
 // (record Buffer di-purge) dan naikkan row ke Uploaded. Return true kalau row ditangani.
 async function tanganiBufferNotFound(
@@ -92,7 +100,12 @@ async function jalankanUploadTiktok({ sheets, docs, drive }) {
 
     const nomorBaris = i + 1;
 
-        const jadwalUpload = gabungkanTanggalJam(tanggalCell, jamUpTT);
+    const paksa = isForcedRow(nomorBaris, judulSheet);
+    let jadwalUpload = gabungkanTanggalJam(tanggalCell, jamUpTT);
+    if (paksa && (!jadwalUpload || jadwalUpload.getTime() < Date.now() + PAKSA_JEDA_MS)) {
+      jadwalUpload = new Date(Date.now() + PAKSA_JEDA_MS);
+      console.log(`  [paksa] baris ${nomorBaris}: upload sekarang dari TIMELINE KALENDER -> Buffer ${jadwalUpload.toISOString()}`);
+    }
     if (!jadwalUpload) {
       console.log(`  DEBUG baris ${nomorBaris}: tanggalCell=${JSON.stringify(tanggalCell)}, jamUpTT=${JSON.stringify(jamUpTT)}`);
       console.log(
@@ -357,6 +370,13 @@ async function jalankanUploadTiktok({ sheets, docs, drive }) {
         console.log(`Baris ${nomorBaris} naik ke status Uploaded.`);
         continue;
       }
+    }
+
+    // Jadwal di sheet udah lewat: jangan geser jadwal Buffer ke waktu lampau (bakal ditolak, dan
+    // nimpa jadwal "Upload sekarang"). Cukup cek status live-nya kayak di atas.
+    if (jadwalUpload.getTime() <= Date.now()) {
+      console.log(`  Baris ${nomorBaris}: jadwal di sheet udah lewat, Buffer nggak di-edit.`);
+      continue;
     }
 
     console.log(

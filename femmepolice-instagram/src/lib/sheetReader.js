@@ -6,7 +6,19 @@
 
 const { CONFIG } = require("./config");
 const { readSheetAsObjects } = require("./sheetsHelper");
-const { isSameDateInTimezone, toMinutesOfDay, nowMinutesInTimezone } = require("./dateUtils");
+const { isSameDateInTimezone, toMinutesOfDay, nowMinutesInTimezone, compareDateToToday } = require("./dateUtils");
+
+/**
+ * "Upload sekarang" dari TIMELINE KALENDER ngirim nomor baris + judul lewat client_payload
+ * (workflow nerusin jadi env FORCE_ROW / FORCE_TITLE). Baris itu boleh lewat cek "tanggal = hari ini"
+ * selama jadwalnya udah lewat (hari sebelumnya, atau hari ini & jam up udah lewat). Judul dicek juga
+ * biar nggak salah baris kalau sheet bergeser.
+ */
+function isForcedRow(row) {
+  const r = parseInt(String(process.env.FORCE_ROW || "").trim(), 10);
+  if (!(r >= 2) || row._rowNumber !== r) return false;
+  return String(row["JUDUL KONTEN"] || "").trim() === String(process.env.FORCE_TITLE || "").trim();
+}
 
 /** Setara spGetReadyRows(). */
 async function getReadyRows(sheets) {
@@ -34,6 +46,15 @@ function isReadyToPost(row, now) {
   const jenisKonten = String(row["JENIS KONTEN"] || "").trim();
   const isSupported = CONFIG.SUPPORTED_JENIS_KONTEN.some((allowed) => allowed.toLowerCase() === jenisKonten.toLowerCase());
   if (!isSupported) return false;
+
+  if (isForcedRow(row)) {
+    const cmp = compareDateToToday(row["TANGGAL"], now, CONFIG.TIMEZONE);
+    const jam = toMinutesOfDay(row[CONFIG.JAM_COLUMN]);
+    if (cmp === null) return reject("paksa upload: tanggal gagal di-parse");
+    if (cmp > 0 || (cmp === 0 && jam !== null && jam > nowMinutesInTimezone(CONFIG.TIMEZONE))) return reject("paksa upload: jadwalnya masih nanti, ikut jadwal biasa");
+    console.log(`  [paksa ${CONFIG.AKUN}] '${row["JUDUL KONTEN"]}' - upload sekarang dari TIMELINE KALENDER.`);
+    return true;
+  }
 
   if (!isSameDateInTimezone(row["TANGGAL"], now, CONFIG.TIMEZONE)) return reject("tanggal bukan hari ini / gagal di-parse");
 

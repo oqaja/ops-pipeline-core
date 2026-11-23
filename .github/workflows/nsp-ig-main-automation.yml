@@ -26,6 +26,9 @@ jobs:
       - run: npm ci
       - run: npm run main-automation
         env:
+          # "Upload sekarang" dari TIMELINE KALENDER (kosong buat run biasa)
+          FORCE_ROW: ${{ github.event.client_payload.row }}
+          FORCE_TITLE: ${{ github.event.client_payload.title }}
           GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.SP_IG_GOOGLE_SERVICE_ACCOUNT_KEY }}
           NSP_IG_ACCESS_TOKEN: ${{ secrets.NSP_IG_ACCESS_TOKEN }}
           GOOGLE_DRIVE_API_KEY: ${{ secrets.SP_IG_GOOGLE_DRIVE_API_KEY }}
