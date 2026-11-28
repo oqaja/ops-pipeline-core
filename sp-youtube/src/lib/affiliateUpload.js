@@ -89,7 +89,11 @@ function buildTitle(judul) {
 }
 
 function buildDescription(judul, brand) {
-  const tags = ["#Shorts", "#ShoePolice"];
+  // Hashtag channel: SP default #ShoePolice. Akun lain kosong, kecuali diisi lewat env AFFILIATE_EXTRA_TAG
+  // (tanpa tanda #), supaya channel DFM/FAP/MT ga ikut bawa hashtag SP.
+  const extra = String(process.env.AFFILIATE_EXTRA_TAG || (AKUN === "SP" ? "ShoePolice" : "")).replace(/[^A-Za-z0-9]/g, "");
+  const tags = ["#Shorts"];
+  if (extra) tags.push(`#${extra}`);
   const brandTag = String(brand || "").replace(/[^A-Za-z0-9]/g, "");
   if (brandTag) tags.unshift(`#${brandTag}`);
   const head = `${String(judul || "").trim()}\n\n${tags.join(" ")}`;
@@ -122,11 +126,34 @@ async function writeCell(sheets, headerMap, rowNumber, colName, value) {
   await setCellValue(sheets, AFF.SPREADSHEET_ID, AFF.SHEET_NAME, rowNumber, col, value);
 }
 
+// CATATAN dipakai bareng semua akun (SP, DFM, FAP, MT). Tiap akun cuma nulis/baca segmennya sendiri
+// ("[SP] ..."), segmen akun lain dibiarin, dipisah " || ". Jadi catatan SP ga ketimpa DFM, dan
+// hitungan batas harian per akun tetap benar.
+const NOTE_SEP = " || ";
+
+function splitNotes(text) {
+  return String(text || "").split(NOTE_SEP).map((x) => x.trim()).filter(Boolean);
+}
+
+function getOwnNote(row) {
+  return splitNotes(row[AFF.COL_CATATAN]).find((seg) => seg.startsWith(`[${AKUN}] `)) || "";
+}
+
+function mergeOwnNote(row, text) {
+  const others = splitNotes(row[AFF.COL_CATATAN]).filter((seg) => !seg.startsWith(`[${AKUN}] `));
+  return [...others, text].join(NOTE_SEP);
+}
+
+async function writeOwnNote(sheets, headerMap, row, text) {
+  const merged = mergeOwnNote(row, text);
+  await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_CATATAN, merged);
+  row[AFF.COL_CATATAN] = merged;
+}
+
 async function writeNoteIfChanged(sheets, headerMap, row, note) {
   const text = `[${AKUN}] ${note}`;
-  if (String(row[AFF.COL_CATATAN] || "").trim() === text) return;
-  await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_CATATAN, text);
-  row[AFF.COL_CATATAN] = text;
+  if (getOwnNote(row) === text) return;
+  await writeOwnNote(sheets, headerMap, row, text);
 }
 
 function jadwalOf(row) {
@@ -186,7 +213,7 @@ async function uploadPendingRows(rows, headerMap, { sheets, drive, youtube }) {
   const todayKey = todayWibKey();
 
   const uploadedToday = rows.filter((r) =>
-    String(r[AFF.COL_CATATAN] || "").startsWith(`[${AKUN}] Upload sukses ${todayKey}`)
+    getOwnNote(r).startsWith(`[${AKUN}] Upload sukses ${todayKey}`)
   ).length;
   let quotaLeft = Math.max(0, AFF.MAX_UPLOADS_PER_DAY - uploadedToday);
   console.log(`Upload ${AKUN} hari ini: ${uploadedToday}/${AFF.MAX_UPLOADS_PER_DAY}.`);
@@ -239,11 +266,10 @@ async function uploadPendingRows(rows, headerMap, { sheets, drive, youtube }) {
 
       await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_VIDEO_ID, uploaded.id);
       await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_STATUS, AFF.ST_SCHEDULED);
-      await writeCell(
+      await writeOwnNote(
         sheets,
         headerMap,
-        row._rowNumber,
-        AFF.COL_CATATAN,
+        row,
         `[${AKUN}] Upload sukses ${nowWibString()} -> tayang ${formatJadwal(jadwal)} WIB.`
       );
       console.log(`  BERHASIL: ${uploaded.id}`);
@@ -257,7 +283,7 @@ async function uploadPendingRows(rows, headerMap, { sheets, drive, youtube }) {
         break;
       }
       await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_STATUS, AFF.ST_GAGAL);
-      await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_CATATAN, `[${AKUN}] Error upload ${nowWibString()}: ${String(e.message || e).slice(0, 300)}`);
+      await writeOwnNote(sheets, headerMap, row, `[${AKUN}] Error upload ${nowWibString()}: ${String(e.message || e).slice(0, 300)}`);
       console.log(`  GAGAL baris ${row._rowNumber}: ${e.message}`);
     }
   }

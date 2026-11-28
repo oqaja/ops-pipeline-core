@@ -43,12 +43,19 @@ const SCOPES = [
   "https://www.googleapis.com/auth/yt-analytics.readonly",
 ];
 
-// Nama secret di GitHub repo (lihat .github/workflows/sp-yt-*.yml).
-const GITHUB_SECRET_NAME = "SP_YT_REFRESH_TOKEN";
+// Akun target: `npm run regen-token` (SP, default) atau `npm run regen-token -- DFM` (juga FAP, MT).
+// Secret GitHub-nya `${AKUN}_YT_REFRESH_TOKEN`. Untuk SP, token juga ditulis ke YT_REFRESH_TOKEN di .env;
+// untuk akun lain ditulis ke `${AKUN}_YT_REFRESH_TOKEN` supaya token SP di .env ga ketimpa.
+const AKUN = String(process.argv[2] || "SP").trim().toUpperCase();
+if (!/^[A-Z]{2,5}$/.test(AKUN)) {
+  console.error(`Nama akun tidak valid: ${AKUN}. Contoh: SP, DFM, FAP, MT.`);
+  process.exit(1);
+}
+const GITHUB_SECRET_NAME = `${AKUN}_YT_REFRESH_TOKEN`;
 const GITHUB_REPO = "oqaja/ops-pipeline-core";
 
 // Nama env var refresh token di sp-youtube/.env.
-const ENV_REFRESH_KEY = "YT_REFRESH_TOKEN";
+const ENV_REFRESH_KEY = AKUN === "SP" ? "YT_REFRESH_TOKEN" : `${AKUN}_YT_REFRESH_TOKEN`;
 
 function loadEnvFile(envPath) {
   if (!fs.existsSync(envPath)) {
@@ -161,7 +168,8 @@ function waitForCode(oauth2Client) {
       });
       console.log("\n1. Buka URL ini di browser (harusnya kebuka otomatis):\n");
       console.log("   " + authUrl + "\n");
-      console.log(`2. Login pakai akun Google yang punya channel YouTube-nya.`);
+      console.log(`   (akun target: ${AKUN})`);
+      console.log(`2. Login pakai akun Google yang punya channel YouTube ${AKUN}.`);
       console.log(`3. Approve semua permission. Nunggu redirect ke ${REDIRECT_URI} ...\n`);
       openInBrowser(authUrl);
     });
@@ -250,7 +258,7 @@ function waitForCode(oauth2Client) {
     `  ${secretOk ? "✅" : "❌"} Secret GitHub ${secretOk ? "ke-update" : "GAGAL — jalanin command gh manual di atas"}`
   );
   console.log("\nCatatan: token OAuth app status \"Testing\" expired lagi dalam ~7 hari —");
-  console.log("set reminder generate ulang tiap ~6 hari (`npm run regen-token`).");
+  console.log(`set reminder generate ulang tiap ~6 hari (npm run regen-token -- ${AKUN}).`);
   console.log("=".repeat(72) + "\n");
 
   if (!envOk || !secretOk) process.exit(1);
