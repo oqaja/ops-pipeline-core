@@ -8,7 +8,10 @@ const CONFIG = {
   DOCS_MASTER_ID: getSecret("DOCS_MASTER_ID"),
 
   STATUS_COLUMN: "STATUS YT",
-  READY_STATUS_VALUE: "Acc",
+  // Video Pendek: "Ready" = udah lolos cek kelengkapan di workflow preflight (Acc -> Ready / Gagal).
+  READY_STATUS_VALUE: "Ready",
+  // Video Panjang diupload manual; "Acc" dipakai buat nyari & nge-link video upload manual (nggak lewat preflight).
+  LANDSCAPE_READY_STATUS_VALUE: "Acc",
   SCHEDULED_STATUS_VALUE: "Scheduled",
   POSTED_STATUS_VALUE: "Uploaded",
   ERROR_STATUS_VALUE: "Gagal",

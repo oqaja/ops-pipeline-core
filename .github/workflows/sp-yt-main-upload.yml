@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '*/15 * * * *'
   repository_dispatch:
-    types: [content-acc-yt]
+    types: [content-ready-yt] # dikirim preflight setelah lolos cek kelengkapan
   workflow_dispatch:
 concurrency:
   group: sp-yt-main-upload

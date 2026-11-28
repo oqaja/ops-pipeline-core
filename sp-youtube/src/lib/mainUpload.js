@@ -3,6 +3,7 @@ const { getReadyRows, getUploadedRows, getPendingManualUploadRows } = require(".
 const { cariFileVideo, downloadFileStream } = require("./driveFinder");
 const { cariKontenDiDocsMaster } = require("./docsReader");
 const { setCellValue, getHeaderColumnMap } = require("./sheetsHelper");
+const { tulisCatatanYT } = require("./catatan");
 const { combineDateAndTime, toSheetDateString } = require("./dateUtils");
 const {
   buildTitle,
@@ -53,19 +54,12 @@ async function processNewUpload(row, headerMap, { sheets, docs, drive, youtube }
 
     await setCellValue(sheets, CONFIG.KALENDER_SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, headerMap[CONFIG.STATUS_COLUMN], statusToWrite);
     await setCellValue(sheets, CONFIG.KALENDER_SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, headerMap[CONFIG.POST_ID_COLUMN], uploaded.id);
-    await setCellValue(
-      sheets,
-      CONFIG.KALENDER_SPREADSHEET_ID,
-      CONFIG.SHEET_NAME,
-      nomorBaris,
-      headerMap[CONFIG.CATATAN_COLUMN],
-      `Upload sukses (${privacyStatus}${publishAt ? `, publish ${jadwalUpload.toLocaleString("id-ID")}` : ""}).`
-    );
+    await tulisCatatanYT(sheets, nomorBaris, headerMap[CONFIG.CATATAN_COLUMN], `Upload sukses (${privacyStatus}${publishAt ? `, publish ${jadwalUpload.toLocaleString("id-ID")}` : ""}).`);
 
     console.log(`  BERHASIL upload baris ${nomorBaris}: ${uploaded.id} (${privacyStatus})`);
   } catch (e) {
     await setCellValue(sheets, CONFIG.KALENDER_SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, headerMap[CONFIG.STATUS_COLUMN], CONFIG.ERROR_STATUS_VALUE);
-    await setCellValue(sheets, CONFIG.KALENDER_SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, headerMap[CONFIG.CATATAN_COLUMN], `Error upload: ${e.toString()}`);
+    await tulisCatatanYT(sheets, nomorBaris, headerMap[CONFIG.CATATAN_COLUMN], `Error upload: ${e.toString()}`);
     console.log(`  GAGAL baris ${nomorBaris}: ${e.toString()}`);
   }
 }
@@ -98,14 +92,7 @@ async function processReschedule(row, headerMap, { sheets, docs, youtube }) {
     if (needsYoutubeUpdate) {
       console.log(`  Reschedule baris ${nomorBaris} (${videoId}): ${currentStatus.status.privacyStatus} -> ${expectedPrivacy}`);
       await updateVideoSchedule(youtube, videoId, jadwalUpload);
-      await setCellValue(
-        sheets,
-        CONFIG.KALENDER_SPREADSHEET_ID,
-        CONFIG.SHEET_NAME,
-        nomorBaris,
-        headerMap[CONFIG.CATATAN_COLUMN],
-        `Reschedule ke ${expectedPrivacy}${expectedPublishAt ? `, publish ${jadwalUpload.toLocaleString("id-ID")}` : ""}.`
-      );
+      await tulisCatatanYT(sheets, nomorBaris, headerMap[CONFIG.CATATAN_COLUMN], `Reschedule ke ${expectedPrivacy}${expectedPublishAt ? `, publish ${jadwalUpload.toLocaleString("id-ID")}` : ""}.`);
     }
 
     // Video "Video Panjang" di-upload manual via Studio, judul/deskripsi diatur editor sendiri
@@ -128,14 +115,7 @@ async function processReschedule(row, headerMap, { sheets, docs, youtube }) {
           title: expectedTitle,
           description: expectedDescription,
         });
-        await setCellValue(
-          sheets,
-          CONFIG.KALENDER_SPREADSHEET_ID,
-          CONFIG.SHEET_NAME,
-          nomorBaris,
-          headerMap[CONFIG.CATATAN_COLUMN],
-          `Update title/description karena berubah di sheet/Docs.`
-        );
+        await tulisCatatanYT(sheets, nomorBaris, headerMap[CONFIG.CATATAN_COLUMN], `Update title/description karena berubah di sheet/Docs.`);
       }
     }
 
@@ -167,26 +147,12 @@ async function processManualUploadMatch(row, headerMap, uploadsPlaylistId, { she
     if (candidates.length === 1) {
       const videoId = candidates[0].videoId;
       await setCellValue(sheets, CONFIG.KALENDER_SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, headerMap[CONFIG.POST_ID_COLUMN], videoId);
-      await setCellValue(
-        sheets,
-        CONFIG.KALENDER_SPREADSHEET_ID,
-        CONFIG.SHEET_NAME,
-        nomorBaris,
-        headerMap[CONFIG.CATATAN_COLUMN],
-        `Video landscape ketemu & di-link otomatis: ${videoId}`
-      );
+      await tulisCatatanYT(sheets, nomorBaris, headerMap[CONFIG.CATATAN_COLUMN], `Video landscape ketemu & di-link otomatis: ${videoId}`);
       console.log(`  Baris ${nomorBaris}: matched ke video ${videoId}`);
     } else if (candidates.length === 0) {
       console.log(`  Baris ${nomorBaris}: belum ketemu upload manual untuk tanggal ${targetDateStr}, coba lagi run berikutnya.`);
     } else {
-      await setCellValue(
-        sheets,
-        CONFIG.KALENDER_SPREADSHEET_ID,
-        CONFIG.SHEET_NAME,
-        nomorBaris,
-        headerMap[CONFIG.CATATAN_COLUMN],
-        `WARNING: ketemu ${candidates.length} video di tanggal yang sama, gak bisa matching otomatis - isi POST ID YT manual.`
-      );
+      await tulisCatatanYT(sheets, nomorBaris, headerMap[CONFIG.CATATAN_COLUMN], `WARNING: ketemu ${candidates.length} video di tanggal yang sama, gak bisa matching otomatis - isi POST ID YT manual.`);
       console.log(`  Baris ${nomorBaris}: AMBIGU, ${candidates.length} kandidat ditemukan, di-skip.`);
     }
   } catch (e) {

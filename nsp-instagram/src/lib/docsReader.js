@@ -110,6 +110,9 @@ function extractCaptionFromIndex(lines, startIndex) {
 
   for (let i = startIndex; i < lines.length; i++) {
     const line = lines[i].trim();
+    // Udah nyampe blok konten berikutnya tanpa nemu caption -> caption blok ini kosong.
+    // (Dulu pencarian nyelonong ke blok berikutnya dan ngambil caption konten lain.)
+    if (i > startIndex && (lineStartsWithLabel(line, "Judul Konten:") || lineStartsWithLabel(line, "Tanggal Upload:"))) return null;
     if (lineStartsWithLabel(line, "Caption + Hashtag:")) {
       captionStartIndex = i;
       firstLineRemainder = getLabelValue(line, "Caption + Hashtag:").trim();
