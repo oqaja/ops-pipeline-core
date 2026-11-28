@@ -1,7 +1,7 @@
 name: FP IG - Main Automation
 on:
   repository_dispatch:
-    types: [run-fp-main-automation, content-acc-ig-fp]
+    types: [run-fp-main-automation, content-ready-ig-fp] # content-ready-* dikirim preflight setelah lolos cek kelengkapan
   workflow_dispatch:
 concurrency:
   group: femmepolice-ig-main-automation

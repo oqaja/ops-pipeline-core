@@ -1,0 +1,50 @@
+name: Preflight - Cek Kelengkapan Konten
+# Acc -> cek file (SIAP UPLOAD), caption (BRIEF 2026), data sheet -> Ready / Gagal.
+# Event content-acc-* dikirim TriggerAccGithub.gs (onEdit) dan tombol "Upload sekarang" di TIMELINE KALENDER.
+# Cron = penyapu: nangkep baris Acc yang nggak kepicu onEdit (hasil paste, diubah lewat API, dll).
+on:
+  repository_dispatch:
+    types: [content-acc-tt, content-acc-yt, content-acc-ig-sp, content-acc-ig-nsp, content-acc-ig-fp]
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Simulasi aja (nggak ngubah sheet, nggak nyolek uploader)'
+        type: boolean
+        default: true
+concurrency:
+  group: preflight-cek-kelengkapan
+  cancel-in-progress: false
+permissions:
+  contents: write # buat kirim repository_dispatch content-ready-* ke workflow uploader
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: preflight
+    env:
+      KALENDER_SPREADSHEET_ID: ${{ vars.KALENDER_SPREADSHEET_ID }}
+      INSIGHTS_SPREADSHEET_ID: ${{ vars.INSIGHTS_SPREADSHEET_ID }}
+      DRIVE_FOLDER_ID: ${{ vars.DRIVE_FOLDER_ID }}
+      DOCS_MASTER_ID: ${{ vars.DOCS_MASTER_ID }}
+      # Cuma biar config.js TikTok & IG (yang parser-nya dipakai ulang) bisa ke-load
+      BUFFER_CHANNEL_ID: ${{ vars.BUFFER_CHANNEL_ID }}
+      SP_IG_BUSINESS_ACCOUNT_ID: ${{ vars.SP_IG_BUSINESS_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: npm run preflight
+        env:
+          EVENT_TYPE: ${{ github.event.action }}
+          # "Upload sekarang" dari TIMELINE KALENDER (kosong buat run biasa)
+          FORCE_ROW: ${{ github.event.client_payload.row }}
+          FORCE_TITLE: ${{ github.event.client_payload.title }}
+          PREFLIGHT_DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.SP_IG_GOOGLE_SERVICE_ACCOUNT_KEY }}
+          GOOGLE_DRIVE_API_KEY: ${{ secrets.SP_IG_GOOGLE_DRIVE_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

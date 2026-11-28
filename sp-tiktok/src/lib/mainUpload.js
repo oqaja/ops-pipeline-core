@@ -10,6 +10,7 @@ const {
 const { kirimCreatePostKeBuffer, kirimEditPostKeBuffer, cekStatusPost } = require("./bufferClient");
 const { bacaGridInsightTiktok, cariVideoIdByWaktu } = require("./tiktokInsightMatcher");
 const { ekstrakIdTiktok } = require("./tiktokLink");
+const { tulisCatatanTT } = require("./catatan");
 
 // "Upload sekarang" dari TIMELINE KALENDER: nomor baris + judul dari client_payload (env FORCE_ROW / FORCE_TITLE).
 // Baris itu dikirim ke Buffer ±3 menit lagi kalau jadwal di sheet udah lewat / jam kosong.
@@ -42,14 +43,7 @@ async function tanganiBufferNotFound(
     idxStatusTT,
     "Uploaded"
   );
-  await updateCell(
-    sheets,
-    CONFIG.SPREADSHEET_ID,
-    CONFIG.SHEET_NAME,
-    nomorBaris,
-    idxCatatan,
-    "Video kemungkinan sudah live (record Buffer sudah tidak ditemukan/purged setelah publish) - POST ID TT masih ID Buffer lama, BUKAN ID TikTok asli. Cek manual di TikTok kalau perlu ID pastinya."
-  );
+  await tulisCatatanTT(sheets, nomorBaris, idxCatatan, "Video kemungkinan sudah live (record Buffer sudah tidak ditemukan/purged setelah publish) - POST ID TT masih ID Buffer lama, BUKAN ID TikTok asli. Cek manual di TikTok kalau perlu ID pastinya.");
   console.log(
     `  Baris ${nomorBaris}: Buffer record NOT_FOUND (kemungkinan sudah publish), dinaikkan ke Uploaded (ID Buffer lama dipertahankan, bukan ID TikTok asli).`
   );
@@ -93,8 +87,9 @@ async function jalankanUploadTiktok({ sheets, docs, drive }) {
 
     const productionSelesai =
       production && production.toString().trim() === "✅";
+    // "Ready" = udah lolos cek kelengkapan di workflow preflight (Acc -> Ready / Gagal).
     const statusSiap =
-      statusTT && statusTT.toString().toLowerCase().trim() === "acc";
+      statusTT && statusTT.toString().toLowerCase().trim() === "ready";
 
     if (!(jenisSesuai && productionSelesai && statusSiap)) continue;
 
@@ -195,14 +190,7 @@ async function jalankanUploadTiktok({ sheets, docs, drive }) {
         idxPostIdTT,
         bufferPostId
       );
-      await updateCell(
-        sheets,
-        CONFIG.SPREADSHEET_ID,
-        CONFIG.SHEET_NAME,
-        nomorBaris,
-        idxCatatan,
-        `Dijadwalkan di Buffer: ${jadwalUpload.toLocaleString("id-ID")}.`
-      );
+      await tulisCatatanTT(sheets, nomorBaris, idxCatatan, `Dijadwalkan di Buffer: ${jadwalUpload.toLocaleString("id-ID")}.`);
 
       console.log(
         `BERHASIL jadwalkan baris ${nomorBaris}: ${bufferPostId} -> ${dueAtIso}`
@@ -216,14 +204,7 @@ async function jalankanUploadTiktok({ sheets, docs, drive }) {
         idxStatusTT,
         "Gagal"
       );
-      await updateCell(
-        sheets,
-        CONFIG.SPREADSHEET_ID,
-        CONFIG.SHEET_NAME,
-        nomorBaris,
-        idxCatatan,
-        `Error TikTok (Buffer): ${e.toString()}`
-      );
+      await tulisCatatanTT(sheets, nomorBaris, idxCatatan, `Error TikTok (Buffer): ${e.toString()}`);
       console.log(`GAGAL TikTok baris ${nomorBaris}: ${e.toString()}`);
     }
   }
@@ -289,14 +270,7 @@ async function jalankanUploadTiktok({ sheets, docs, drive }) {
       const idAsliTiktok = kandidatByWaktu[0].videoId;
       await updateCell(sheets, CONFIG.SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, idxPostIdTT, idAsliTiktok);
       await updateCell(sheets, CONFIG.SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, idxStatusTT, "Uploaded");
-      await updateCell(
-        sheets,
-        CONFIG.SPREADSHEET_ID,
-        CONFIG.SHEET_NAME,
-        nomorBaris,
-        idxCatatan,
-        `Video live di TikTok (matched by waktu dari sheet insight): ${idAsliTiktok}`
-      );
+      await tulisCatatanTT(sheets, nomorBaris, idxCatatan, `Video live di TikTok (matched by waktu dari sheet insight): ${idAsliTiktok}`);
       dinaikkanKeUploaded++;
       console.log(`  Baris ${nomorBaris}: matched by waktu ke video ${idAsliTiktok}, naik ke Uploaded.`);
       continue;
@@ -357,14 +331,7 @@ async function jalankanUploadTiktok({ sheets, docs, drive }) {
           idxStatusTT,
           "Uploaded"
         );
-        await updateCell(
-          sheets,
-          CONFIG.SPREADSHEET_ID,
-          CONFIG.SHEET_NAME,
-          nomorBaris,
-          idxCatatan,
-          `Video live di TikTok: ${externalLink}`
-        );
+        await tulisCatatanTT(sheets, nomorBaris, idxCatatan, `Video live di TikTok: ${externalLink}`);
 
         dinaikkanKeUploaded++;
         console.log(`Baris ${nomorBaris} naik ke status Uploaded.`);
@@ -450,29 +417,14 @@ async function jalankanUploadTiktok({ sheets, docs, drive }) {
         );
       }
 
-      await updateCell(
-        sheets,
-        CONFIG.SPREADSHEET_ID,
-        CONFIG.SHEET_NAME,
-        nomorBaris,
-        idxCatatan,
-        `Diupdate di Buffer: ${new Date().toLocaleString("id-ID")}.`
-      );
+      await tulisCatatanTT(sheets, nomorBaris, idxCatatan, `Diupdate di Buffer: ${new Date().toLocaleString("id-ID")}.`);
 
       diupdate++;
       console.log(
         `BERHASIL update baris ${nomorBaris}: ${postIdTT} -> ${dueAtIso}`
       );
     } catch (e) {
-      const catatanLama = row[idxCatatan] || "";
-      await updateCell(
-        sheets,
-        CONFIG.SPREADSHEET_ID,
-        CONFIG.SHEET_NAME,
-        nomorBaris,
-        idxCatatan,
-        `${catatanLama} | Gagal update Buffer: ${e.toString()}`
-      );
+      await tulisCatatanTT(sheets, nomorBaris, idxCatatan, `Gagal update Buffer: ${e.toString()}`);
       console.log(`GAGAL update TikTok baris ${nomorBaris}: ${e.toString()}`);
     }
   }

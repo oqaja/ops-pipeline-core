@@ -13,7 +13,8 @@ const CONFIG = {
   SHEET_NAME: "KALENDER KONTEN",
   AKUN: "FP", // nilai kolom "AKUN" di KALENDER KONTEN buat akun ini
   STATUS_COLUMN: "STATUS IG",
-  READY_STATUS_VALUE: "Acc",
+  // "Ready" = udah lolos cek kelengkapan di workflow preflight (Acc -> Ready / Gagal).
+  READY_STATUS_VALUE: "Ready",
   SCHEDULED_STATUS_VALUE: "Scheduled",
   POSTED_STATUS_VALUE: "Uploaded",
   ERROR_STATUS_VALUE: "Gagal",

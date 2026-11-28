@@ -1,0 +1,17 @@
+{
+  "name": "preflight-cek-kelengkapan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Cek kelengkapan konten (Drive SIAP UPLOAD, Docs BRIEF 2026, KALENDER KONTEN) sebelum upload: Acc -> Ready / Gagal.",
+  "type": "commonjs",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "preflight": "node scripts/run-preflight.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "googleapis": "^140.0.1"
+  }
+}

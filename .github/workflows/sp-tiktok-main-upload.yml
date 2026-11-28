@@ -3,7 +3,7 @@ on:
   schedule:
     - cron: '*/15 * * * *'
   repository_dispatch:
-    types: [content-acc-tt]
+    types: [content-ready-tt] # dikirim preflight setelah lolos cek kelengkapan
   workflow_dispatch:
 concurrency:
   group: sp-tiktok-main-upload

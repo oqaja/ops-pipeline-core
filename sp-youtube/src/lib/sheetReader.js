@@ -56,7 +56,7 @@ function isPendingManualUpload(row) {
   if (jenisKonten !== CONFIG.LANDSCAPE_JENIS_KONTEN.toLowerCase()) return false;
 
   const statusYt = String(row[CONFIG.STATUS_COLUMN] || "").trim().toUpperCase();
-  if (statusYt !== CONFIG.READY_STATUS_VALUE.toUpperCase()) return false;
+  if (statusYt !== CONFIG.LANDSCAPE_READY_STATUS_VALUE.toUpperCase()) return false;
 
   const postId = String(row[CONFIG.POST_ID_COLUMN] || "").trim();
   if (postId !== "") return false;

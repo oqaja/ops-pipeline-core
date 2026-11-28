@@ -2,6 +2,7 @@ const { CONFIG } = require("./config");
 const { getRawGrid, cariIndexKolom, updateCell } = require("./sheetRaw");
 const { cekStatusPost } = require("./bufferClient");
 const { ekstrakIdTiktok } = require("./tiktokLink");
+const { tulisCatatanTT } = require("./catatan");
 
 async function cekStatusUploadTiktok({ sheets }) {
   const data = await getRawGrid(sheets, CONFIG.SPREADSHEET_ID, CONFIG.SHEET_NAME);
@@ -43,11 +44,11 @@ async function cekStatusUploadTiktok({ sheets }) {
           console.log(`WARNING baris ${nomorBaris}: externalLink tidak sesuai pola TikTok, POST ID TT tetap ID Buffer: ${post.externalLink}`);
         }
         await updateCell(sheets, CONFIG.SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, idxStatusTT, "Uploaded");
-        await updateCell(sheets, CONFIG.SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, idxCatatan, `Published: ${post.externalLink}`);
+        await tulisCatatanTT(sheets, nomorBaris, idxCatatan, `Published: ${post.externalLink}`);
         console.log(`BERHASIL publish baris ${nomorBaris}: ${post.externalLink}`);
       } else if (post.error && post.error.message) {
         await updateCell(sheets, CONFIG.SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, idxStatusTT, "Gagal");
-        await updateCell(sheets, CONFIG.SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, idxCatatan, `Gagal publish di Buffer: ${post.error.message}`);
+        await tulisCatatanTT(sheets, nomorBaris, idxCatatan, `Gagal publish di Buffer: ${post.error.message}`);
         console.log(`GAGAL publish baris ${nomorBaris}: ${post.error.message}`);
       }
     } catch (e) {

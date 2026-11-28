@@ -30,7 +30,8 @@ async function cariFileVideo(drive, namaFile) {
 async function cariFileFotoCarousel(drive, namaFileDasar) {
   const files = await listFilesInFolder(drive);
   const namaEscaped = normalizeTitleForMatch(namaFileDasar).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp("^" + namaEscaped + "\\s*(\\d+)$");
+  // Pola nomor sama dengan driveFinder IG: "Judul 1", "Judul-1", "Judul_1".
+  const regex = new RegExp("^" + namaEscaped + "[\\s\\-_]+(\\d+)$", "i");
 
   const hasil = [];
   for (const f of files) {
