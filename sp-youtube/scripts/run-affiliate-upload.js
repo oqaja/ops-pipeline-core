@@ -1,16 +1,16 @@
-const { getGoogleAuthClients } = require("../src/lib/googleAuth");
-const { getYoutubeClient } = require("../src/lib/youtubeAuth");
-const { runAffiliateUpload } = require("../src/lib/affiliateUpload");
-
 (async () => {
-  console.log("========================================");
   const akun = String(process.env.AFFILIATE_AKUN || "SP").toUpperCase();
+  console.log("========================================");
   console.log(`Affiliate Upload - akun ${akun} - mulai jalan`);
   console.log("========================================");
+  // Cek token DULU sebelum load modul lain (config.js langsung error kalau env akun ini belum lengkap).
   if (!process.env.YT_REFRESH_TOKEN) {
     console.log(`Secret ${akun}_YT_REFRESH_TOKEN belum di-set di repo ini - akun ${akun} di-skip.`);
     return;
   }
+  const { getGoogleAuthClients } = require("../src/lib/googleAuth");
+  const { getYoutubeClient } = require("../src/lib/youtubeAuth");
+  const { runAffiliateUpload } = require("../src/lib/affiliateUpload");
   const { sheets, drive } = await getGoogleAuthClients();
   const { youtube } = await getYoutubeClient();
   await runAffiliateUpload({ sheets, drive, youtube });
