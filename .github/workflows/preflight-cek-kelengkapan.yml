@@ -14,7 +14,9 @@ on:
         type: boolean
         default: true
 concurrency:
-  group: preflight-cek-kelengkapan
+  # Run biasa (Acc / sapuan) satu grup: yang antre boleh kebuang, karena tiap run ngecek semua baris.
+  # "Upload sekarang" (client_payload.row) dapet grup sendiri biar info paksanya nggak ikut kebuang.
+  group: preflight-cek-kelengkapan-${{ github.event.client_payload.row && format('paksa-{0}', github.event.client_payload.row) || 'umum' }}
   cancel-in-progress: false
 permissions:
   contents: write # buat kirim repository_dispatch content-ready-* ke workflow uploader
