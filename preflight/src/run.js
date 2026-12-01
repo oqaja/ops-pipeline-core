@@ -125,8 +125,16 @@ async function bukaDocsSekali(docs, documentId) {
   return { documents: { get: async () => res } };
 }
 
-function pilihTarget(eventType) {
-  return EVENT_TARGET[eventType] || SEMUA_TARGET;
+/**
+ * Semua run ngecek SEMUA platform & akun, apa pun event-nya.
+ * Alasannya: GitHub cuma nyimpen 1 run yang antre per grup concurrency. Kalau Acc diklik
+ * beruntun (misal IG SP lalu IG NSP), run content-acc-ig-sp yang lagi antre dibatalin dan
+ * cuma run terakhir yang jalan. Dulu run itu cuma ngecek target event-nya sendiri, jadi baris
+ * IG SP nggak pernah kecek. Sekarang run mana pun yang lolos antrean ngecek semuanya.
+ * EVENT_TARGET cuma dipakai buat log.
+ */
+function pilihTarget() {
+  return SEMUA_TARGET;
 }
 
 function isPaksa(row) {
@@ -155,9 +163,10 @@ async function runPreflight(opts = {}) {
   const eventType = process.env.EVENT_TYPE || "";
   const spreadsheetId = env("KALENDER_SPREADSHEET_ID");
   const now = new Date(Date.now());
-  const targets = pilihTarget(eventType);
+  const targets = pilihTarget();
 
-  console.log(`Preflight cek kelengkapan | event: ${eventType || "(sapuan)"} | target: ${targets.map((t) => t.platform + (t.akun ? "-" + t.akun : "")).join(", ")}${dryRun ? " | SIMULASI (nggak nulis apa-apa)" : ""}`);
+  const pemicu = EVENT_TARGET[eventType] ? eventType : "(sapuan)";
+  console.log(`Preflight cek kelengkapan | pemicu: ${pemicu} | ngecek semua platform & akun${dryRun ? " | SIMULASI (nggak nulis apa-apa)" : ""}`);
 
   const { sheets, docs, drive } = opts.clients || (await getClients());
   const { idx, rows } = await bacaKalender(sheets, spreadsheetId);

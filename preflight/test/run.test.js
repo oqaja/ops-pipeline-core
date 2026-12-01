@@ -66,3 +66,22 @@ test("run: Acc -> Ready/Gagal, CATATAN per platform, dispatch content-ready-*, D
   // Dispatch cuma buat platform yang punya baris Ready
   assert.deepStrictEqual(dispatches.map((d) => d.event_type).sort(), ["content-ready-ig-sp", "content-ready-tt", "content-ready-yt"]);
 });
+
+test("run: event IG NSP tetap ngecek baris IG SP (run yang antre bisa kebuang)", async () => {
+  const writes = [];
+  global.fetch = async (url) => (String(url).includes("/dispatches") ? { status: 204, text: async () => "" } : { status: 500, headers: { get: () => null } });
+  const clients = {
+    sheets: { spreadsheets: { values: {
+      get: async (q) => ({ data: { values: [HEADER, ...(q.valueRenderOption ? ROWS.map(toSerial) : ROWS)] } }),
+      batchUpdate: async (q) => { writes.push(...q.requestBody.data); return {}; },
+    } } },
+    drive: { files: { list: async () => ({ data: { files: [{ id: "1", name: "Konten Lengkap.mp4", mimeType: "video/mp4", size: String(50 * 1024 * 1024) }] } }) } },
+    docs: { documents: { get: async () => DOC } },
+  };
+  process.env.EVENT_TYPE = "content-acc-ig-nsp";
+  const realNow = Date.now;
+  Date.now = () => new Date("2026-11-29T03:00:00Z").getTime();
+  try { await runPreflight({ clients }); } finally { Date.now = realNow; process.env.EVENT_TYPE = ""; }
+  // Baris 2 = IG akun SP -> tetap diproses walau pemicunya event NSP
+  assert.deepStrictEqual(writes.filter((w) => w.range.endsWith("!K2")).map((w) => w.values[0][0]), ["Ready"]);
+});
