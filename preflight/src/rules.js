@@ -21,6 +21,13 @@ const IG_MAX_HASHTAG = 30;
 // Jeda dari Acc diklik sampai preflight jalan bisa beberapa menit (antrean GitHub).
 // Jadwal yang lewatnya masih di dalam jeda ini belum dianggap "lewat".
 const TOLERANSI_LEWAT_MENIT = 10;
+// Jaring pengaman: jadwal yang udah lewat tapi belum lebih dari sekian jam tetap lolos (dianggap "telat"),
+// uploader langsung ngupload secepatnya. Lebih dari ini = Gagal, biar konten basi nggak keupload tanpa sengaja.
+// Bisa diubah lewat env PREFLIGHT_MAKS_TELAT_JAM (0 = matiin, jadwal lewat langsung Gagal kayak dulu).
+const MAKS_TELAT_JAM = (() => {
+  const n = parseFloat(String(process.env.PREFLIGHT_MAKS_TELAT_JAM ?? "").trim());
+  return Number.isFinite(n) && n >= 0 ? n : 24;
+})();
 
 const PLATFORM = {
   TT: {
@@ -106,7 +113,14 @@ function cekSheet(platform, rowF, rowS, now, paksa) {
   if (!jadwal || isNaN(jadwal.getTime())) {
     masalah.push(`TANGGAL / ${def.jamCol} kosong atau formatnya salah (contoh jam: 19.15)`);
   } else if (!paksa && jadwal.getTime() < now.getTime() - TOLERANSI_LEWAT_MENIT * 60 * 1000) {
-    masalah.push(`jadwal udah lewat (${formatWib(jadwal)} WIB)`);
+    const telatJam = (now.getTime() - jadwal.getTime()) / 3600000;
+    if (telatJam > MAKS_TELAT_JAM) {
+      masalah.push(MAKS_TELAT_JAM > 0
+        ? `jadwal udah lewat lebih dari ${MAKS_TELAT_JAM} jam (${formatWib(jadwal)} WIB) - ganti TANGGAL/JAM UP atau klik "Upload sekarang"`
+        : `jadwal udah lewat (${formatWib(jadwal)} WIB)`);
+    } else {
+      return { masalah, jadwal, telat: true };
+    }
   }
 
   return { masalah, jadwal };
@@ -226,6 +240,7 @@ module.exports = {
   PLATFORM,
   IG_AKUN,
   TOLERANSI_LEWAT_MENIT,
+  MAKS_TELAT_JAM,
   perluDicek,
   cekSheet,
   cekFile,

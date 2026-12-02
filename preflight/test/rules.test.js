@@ -69,9 +69,19 @@ test("cekSheet: PRODUCTION, jam kosong, jadwal lewat", () => {
   assert.ok(r.masalah.some((m) => m.includes("PRODUCTION")));
   assert.ok(r.masalah.some((m) => m.includes("JAM UP TT")));
 
-  const lewat = baris({ TANGGAL: "28-Nov-2026", _serial: { TANGGAL: 46354 } });
-  assert.ok(rules.cekSheet("IG", lewat.rowF, lewat.rowS, NOW, false).masalah.some((m) => m.includes("lewat")));
+  const lewat = baris({ TANGGAL: "27-Nov-2026", _serial: { TANGGAL: 46353 } }); // telat ±39 jam
+  for (const p of ["TT", "YT", "IG"]) assert.ok(rules.cekSheet(p, lewat.rowF, lewat.rowS, NOW, false).masalah.some((m) => m.includes("lebih dari 24 jam")), p);
   assert.deepStrictEqual(rules.cekSheet("IG", lewat.rowF, lewat.rowS, NOW, true).masalah, [], "upload sekarang = cek jam di-skip");
+});
+
+test("cekSheet: telat masih di bawah 24 jam tetap lolos (jaring pengaman)", () => {
+  const telat = baris({ TANGGAL: "28-Nov-2026", _serial: { TANGGAL: 46354 } }); // 28 Nov 19.15, sekarang 29 Nov 10.00
+  for (const p of ["TT", "YT", "IG"]) {
+    const r = rules.cekSheet(p, telat.rowF, telat.rowS, NOW, false);
+    assert.deepStrictEqual(r.masalah, [], p);
+    assert.strictEqual(r.telat, true, p);
+  }
+  assert.strictEqual(rules.MAKS_TELAT_JAM, 24);
 });
 
 test("cekSheet: masih dalam toleransi 10 menit belum dianggap lewat", () => {

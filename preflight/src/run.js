@@ -216,7 +216,8 @@ async function runPreflight(opts = {}) {
     const paksa = isPaksa(row);
 
     const masalah = [];
-    masalah.push(...rules.cekSheet(platform, row.rowF, row.rowS, now, paksa).masalah);
+    const hasilSheet = rules.cekSheet(platform, row.rowF, row.rowS, now, paksa);
+    masalah.push(...hasilSheet.masalah);
     const hasilFile = rules.cekFile(platform, row.rowF, files);
     masalah.push(...hasilFile.masalah);
 
@@ -242,7 +243,7 @@ async function runPreflight(opts = {}) {
     const lolos = masalah.length === 0;
     const statusBaru = lolos ? STATUS_READY : STATUS_GAGAL;
     const pesan = lolos
-      ? `Ready, lolos cek kelengkapan (${waktu})${paksa ? " - upload sekarang" : ""}`
+      ? `Ready, lolos cek kelengkapan (${waktu})${paksa ? " - upload sekarang" : hasilSheet.telat ? ` - jadwal ${rules.formatWib(hasilSheet.jadwal)} udah lewat, diupload secepatnya` : ""}`
       : `Gagal cek kelengkapan (${waktu}) - ${masalah.join("; ")}`;
 
     const catatanLama = catatanBaris.has(row.nomor) ? catatanBaris.get(row.nomor) : row.rowF["CATATAN"];
