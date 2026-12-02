@@ -14,6 +14,7 @@ const { tulisCatatanTT } = require("./catatan");
 
 // "Upload sekarang" dari TIMELINE KALENDER: nomor baris + judul dari client_payload (env FORCE_ROW / FORCE_TITLE).
 // Baris itu dikirim ke Buffer ±3 menit lagi kalau jadwal di sheet udah lewat / jam kosong.
+// Baris Ready biasa yang jadwalnya udah lewat (jaring pengaman preflight) juga dikirim ±3 menit lagi.
 function isForcedRow(nomorBaris, judul) {
   const r = parseInt(String(process.env.FORCE_ROW || "").trim(), 10);
   return r >= 2 && nomorBaris === r && String(judul || "").trim() === String(process.env.FORCE_TITLE || "").trim();
@@ -100,6 +101,11 @@ async function jalankanUploadTiktok({ sheets, docs, drive }) {
     if (paksa && (!jadwalUpload || jadwalUpload.getTime() < Date.now() + PAKSA_JEDA_MS)) {
       jadwalUpload = new Date(Date.now() + PAKSA_JEDA_MS);
       console.log(`  [paksa] baris ${nomorBaris}: upload sekarang dari TIMELINE KALENDER -> Buffer ${jadwalUpload.toISOString()}`);
+    } else if (jadwalUpload && jadwalUpload.getTime() < Date.now() + PAKSA_JEDA_MS) {
+      // Jaring pengaman: jadwal udah lewat (telat, tapi lolos preflight = belum lewat batas jam) -> Buffer nolak waktu lampau,
+      // jadi kirim buat tayang secepatnya (±3 menit lagi).
+      console.log(`  [telat] baris ${nomorBaris}: jadwal ${jadwalUpload.toISOString()} udah lewat -> tayang secepatnya`);
+      jadwalUpload = new Date(Date.now() + PAKSA_JEDA_MS);
     }
     if (!jadwalUpload) {
       console.log(`  DEBUG baris ${nomorBaris}: tanggalCell=${JSON.stringify(tanggalCell)}, jamUpTT=${JSON.stringify(jamUpTT)}`);

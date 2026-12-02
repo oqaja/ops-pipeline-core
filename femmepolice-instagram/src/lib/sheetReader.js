@@ -6,7 +6,7 @@
 
 const { CONFIG } = require("./config");
 const { readSheetAsObjects } = require("./sheetsHelper");
-const { isSameDateInTimezone, toMinutesOfDay, nowMinutesInTimezone, compareDateToToday } = require("./dateUtils");
+const { isSameDateInTimezone, toMinutesOfDay, nowMinutesInTimezone, compareDateToToday, parseMonthToken, serialToDate } = require("./dateUtils");
 
 /**
  * "Upload sekarang" dari TIMELINE KALENDER ngirim nomor baris + judul lewat client_payload
@@ -18,6 +18,32 @@ function isForcedRow(row) {
   const r = parseInt(String(process.env.FORCE_ROW || "").trim(), 10);
   if (!(r >= 2) || row._rowNumber !== r) return false;
   return String(row["JUDUL KONTEN"] || "").trim() === String(process.env.FORCE_TITLE || "").trim();
+}
+
+// Batas telat buat jaring pengaman (samain sama preflight: env PREFLIGHT_MAKS_TELAT_JAM, default 24 jam).
+const MAKS_TELAT_JAM = (() => {
+  const n = parseFloat(String(process.env.PREFLIGHT_MAKS_TELAT_JAM ?? "").trim());
+  return Number.isFinite(n) && n >= 0 ? n : 24;
+})();
+
+/** TANGGAL (serial Sheets / "dd-Agu-yyyy" / "dd/mm/yyyy" / "yyyy-mm-dd") + JAM UP -> Date (WIB = UTC+7). */
+function jadwalWib(tanggal, jam) {
+  const menit = toMinutesOfDay(jam);
+  if (menit === null) return null;
+  let y, m, d;
+  if (typeof tanggal === "number") {
+    const t = serialToDate(Math.floor(tanggal));
+    y = t.getUTCFullYear(); m = t.getUTCMonth(); d = t.getUTCDate();
+  } else {
+    const parts = String(tanggal || "").trim().split(/[\/\-\s]+/).filter(Boolean);
+    if (parts.length < 3) return null;
+    const yearFirst = /^\d{4}$/.test(parts[0]);
+    d = parseInt(yearFirst ? parts[2] : parts[0], 10);
+    m = parseMonthToken(parts[1]);
+    y = parseInt(yearFirst ? parts[0] : parts[2], 10);
+    if (isNaN(d) || isNaN(m) || isNaN(y)) return null;
+  }
+  return new Date(Date.UTC(y, m, d, 0, menit) - 7 * 3600000);
 }
 
 /** Setara spGetReadyRows(). */
@@ -56,6 +82,18 @@ function isReadyToPost(row, now) {
     return true;
   }
 
+  // Jaring pengaman: jadwal hari sebelumnya yang belum lewat MAKS_TELAT_JAM (status Ready = udah lolos preflight)
+  // langsung diupload sekarang, nggak nunggu ganti tanggal.
+  const cmpHari = compareDateToToday(row["TANGGAL"], now, CONFIG.TIMEZONE);
+  if (cmpHari === -1) {
+    const jadwal = jadwalWib(row["TANGGAL"], row[CONFIG.JAM_COLUMN]);
+    if (!jadwal) return reject("tanggal kemarin tapi jam up kosong / gagal di-parse");
+    const telatJam = (now.getTime() - jadwal.getTime()) / 3600000;
+    if (telatJam > MAKS_TELAT_JAM) return reject(`jadwal udah lewat ${Math.round(telatJam)} jam (batas ${MAKS_TELAT_JAM} jam)`);
+    console.log(`  [telat ${CONFIG.AKUN}] '${row["JUDUL KONTEN"]}' - jadwalnya lewat ${Math.round(telatJam)} jam, upload sekarang.`);
+    return true;
+  }
+
   if (!isSameDateInTimezone(row["TANGGAL"], now, CONFIG.TIMEZONE)) return reject("tanggal bukan hari ini / gagal di-parse");
 
   const jamUpMinutes = toMinutesOfDay(row[CONFIG.JAM_COLUMN]);
@@ -74,4 +112,4 @@ async function getAllRawRows(sheets) {
   return rows;
 }
 
-module.exports = { getReadyRows, getAllRawRows, isReadyToPost };
+module.exports = { getReadyRows, getAllRawRows, isReadyToPost, jadwalWib };

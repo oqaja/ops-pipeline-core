@@ -20,13 +20,15 @@ Kalau lolos, preflight ngirim `content-ready-*` ke workflow uploader. Uploader s
 | | TT | YT (Video Pendek) | IG |
 |---|---|---|---|
 | Judul, jenis konten, PRODUCTION ✅ | ✓ | ✓ | ✓ |
-| Tanggal + JAM UP valid & belum lewat (toleransi 10 menit; di-skip untuk "Upload sekarang") | ✓ | ✓ | ✓ |
+| Tanggal + JAM UP valid, dan kalau udah lewat **belum lebih dari 24 jam** (di-skip untuk "Upload sekarang") | ✓ | ✓ | ✓ |
 | AKUN SP/NSP/FP | | | ✓ |
 | Video ada, nggak dobel, ukurannya > 0 dan ≤ 300 MB | ✓ | ✓ | ✓ |
 | Slide carousel `Judul 1`, `Judul-2`, `Judul_3` urut tanpa bolong, semuanya gambar | ✓ | | ✓ (maks 10) |
 | Cover `Judul Cover` (kalau COVER/THUMB ✅), file bernomor yang bikin IG salah ngira carousel | | | ✓ |
 | Audio bitrate video & ukuran foto (validasi bawaan uploader IG) | | | ✓ |
 | Blok `Judul Konten:` di BRIEF 2026 + `Caption + Hashtag` nggak kosong | ✓ | (deskripsi boleh kosong) | ✓ (≤ 2.200 karakter, ≤ 30 hashtag) |
+
+**Jaring pengaman jadwal lewat:** konten yang jadwalnya udah lewat (mis. tadinya Gagal, baru dibenerin beberapa jam kemudian) tetap lolos selama telatnya ≤ 24 jam, dan uploader langsung ngupload **secepatnya**: TikTok dikirim ke Buffer ±3 menit lagi, YT langsung public, IG langsung publish (termasuk jadwal kemarin). CATATAN-nya ditulis "jadwal ... udah lewat, diupload secepatnya". Lebih dari 24 jam = Gagal; ganti TANGGAL/JAM UP atau klik "Upload sekarang". Batasnya bisa diubah lewat variable repo `PREFLIGHT_MAKS_TELAT_JAM` (0 = matiin).
 
 Yang **nggak disentuh** (status tetap Acc): YT Video Panjang (upload manual), dan jenis konten yang nggak diupload otomatis di platform itu (contoh: Desain di YT = post komunitas).
 
