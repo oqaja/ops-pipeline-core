@@ -1,0 +1,26 @@
+name: List Drive Folders (read-only)
+on:
+  workflow_dispatch:
+    inputs:
+      folder_ids:
+        description: "ID folder Drive, pisah koma"
+        required: true
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sp-youtube
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm ci
+      - run: node scripts/list-drive-folders.js
+        env:
+          FOLDER_IDS: ${{ inputs.folder_ids }}
+          GOOGLE_SERVICE_ACCOUNT_KEY: ${{ secrets.SP_IG_GOOGLE_SERVICE_ACCOUNT_KEY }}
