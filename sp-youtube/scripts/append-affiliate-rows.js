@@ -23,6 +23,28 @@
   };
   const L = (n) => { let s = ""; while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; };
 
+  if (String(process.env.FIX_JAM || "").toLowerCase() === "true") {
+    const byNo = new Map(rows.map((r) => [parseInt(r["NO"], 10), r]));
+    const first = byNo.get(data[0].no)._rowNumber;
+    const vals = data.map((r) => [r.jam]);
+    if (!dryRun) {
+      await sheets.spreadsheets.values.update({ spreadsheetId, range: `'${sheetName}'!${L(col("JAM (WIB)"))}${first}:${L(col("JAM (WIB)"))}${first + data.length - 1}`, valueInputOption: "RAW", requestBody: { values: vals } });
+    }
+    const after2 = await readSheetAsObjects(sheets, spreadsheetId, sheetName);
+    let bad2 = 0;
+    for (const x of data) {
+      const r = after2.rows.find((q) => parseInt(q["NO"], 10) === x.no);
+      const d = combineDateAndTime(r["TANGGAL"], r["JAM (WIB)"], CONFIG.TIMEZONE);
+      const wib = d ? new Date(d.getTime() + 7 * 3600 * 1000) : null;
+      const got = wib ? `${wib.getUTCHours()}.${String(wib.getUTCMinutes()).padStart(2, "0")}` : "null";
+      const want = `${parseInt(x.jam.split(".")[0], 10)}.${x.jam.split(".")[1]}`;
+      const tg = wib ? `${wib.getUTCDate()}-${wib.getUTCMonth() + 1}` : "";
+      if (got !== want || tg !== `${x.tanggal.split("-")[0]}-12`) { bad2++; console.log(`SALAH NO ${x.no}: sheet=${r["TANGGAL"]} ${r["JAM (WIB)"]} terbaca ${tg} ${got}, harusnya ${x.tanggal} ${x.jam}`); }
+    }
+    console.log(`FIX_JAM selesai${dryRun ? " (DRY RUN)" : ""}. Baris salah: ${bad2} dari ${data.length}.`);
+    return;
+  }
+
   const maxNo = Math.max(...rows.map((r) => parseInt(r["NO"], 10) || 0));
   const lastRow = rows.length + 1; // header di baris 1
   console.log(`Sheet: ${rows.length} baris data, NO terakhir ${maxNo}, baris terakhir ${lastRow}. Baris baru: ${data.length} (NO ${data[0].no}..${data[data.length - 1].no}).`);

@@ -9,6 +9,10 @@ on:
 concurrency:
   group: sp-yt-affiliate-upload
   cancel-in-progress: false
+      fix_jam:
+        description: "true = tulis ulang kolom JAM sebagai teks + verifikasi ketat (setelah append)"
+        required: false
+        default: "false"
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -27,6 +31,7 @@ jobs:
       AFFILIATE_SPREADSHEET_ID: ${{ vars.AFFILIATE_SPREADSHEET_ID }}
       AFFILIATE_SHEET_NAME: ${{ vars.AFFILIATE_SHEET_NAME }}
       DRY_RUN: ${{ inputs.dry_run }}
+      FIX_JAM: ${{ inputs.fix_jam }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
