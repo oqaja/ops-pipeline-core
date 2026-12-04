@@ -1,10 +1,9 @@
 /**
  * regen-refresh-token.js — jalan LOKAL di laptop, bukan di GitHub Actions.
  *
- * Kenapa perlu: OAuth consent screen project-nya masih "Testing", jadi refresh
- * token YouTube otomatis expired tiap ~7 hari. Publish ke "In production" di-skip
- * karena scope YouTube termasuk restricted (butuh verifikasi Google yang ribet
- * untuk automation internal). Solusinya: generate ulang token manual tiap ~6 hari.
+ * Kenapa perlu: bikin refresh token YouTube baru per akun (SP, DFM, FAP, MT).
+ * Project OAuth sudah "In production" (tanpa verifikasi), jadi token tidak lagi expired
+ * tiap 7 hari; script ini dipakai saat setup akun baru atau token dicabut/rusak.
  *
  * Yang dilakukan script ini:
  *   1. Baca YT_CLIENT_ID / YT_CLIENT_SECRET dari sp-youtube/.env

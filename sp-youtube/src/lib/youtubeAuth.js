@@ -32,6 +32,14 @@ async function updateGithubSecret(secretName, secretValue) {
   console.log(`  Secret '${secretName}' berhasil di-update.`);
 }
 
+// Nama secret GitHub tempat refresh token akun ini disimpan: <AKUN>_YT_REFRESH_TOKEN (default akun SP).
+// Bisa dioverride lewat env YT_REFRESH_SECRET_NAME.
+function refreshSecretName() {
+  if (process.env.YT_REFRESH_SECRET_NAME) return process.env.YT_REFRESH_SECRET_NAME;
+  const akun = String(process.env.AFFILIATE_AKUN || "SP").trim().toUpperCase();
+  return `${akun}_YT_REFRESH_TOKEN`;
+}
+
 async function getYoutubeClient() {
   const clientId = process.env.YT_CLIENT_ID;
   const clientSecret = process.env.YT_CLIENT_SECRET;
@@ -44,7 +52,7 @@ async function getYoutubeClient() {
   console.log("  Token YouTube berhasil di-refresh.");
 
   if (credentials.refresh_token && credentials.refresh_token !== refreshToken) {
-    await updateGithubSecret("YT_REFRESH_TOKEN", credentials.refresh_token);
+    await updateGithubSecret(refreshSecretName(), credentials.refresh_token);
   }
 
   oauth2Client.setCredentials(credentials);
