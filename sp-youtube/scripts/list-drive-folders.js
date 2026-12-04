@@ -9,7 +9,7 @@ async function listFolder(drive, folderId) {
   do {
     const res = await drive.files.list({
       q: `'${folderId}' in parents and trashed = false`,
-      fields: "nextPageToken, files(id, name, mimeType)",
+      fields: "nextPageToken, files(id, name, mimeType, size, md5Checksum)",
       pageSize: 200,
       pageToken,
       supportsAllDrives: true,
@@ -29,7 +29,7 @@ async function listFolder(drive, folderId) {
     const meta = await drive.files.get({ fileId: folderId, fields: "name", supportsAllDrives: true });
     const files = (await listFolder(drive, folderId)).filter((f) => String(f.mimeType).startsWith("video/"));
     console.log(`### FOLDER ${meta.data.name} (${folderId}) - ${files.length} video`);
-    for (const f of files) console.log(`ROW|${meta.data.name}|${f.id}|${f.name}`);
+    for (const f of files) console.log(`ROW|${meta.data.name}|${f.id}|${f.name}|${f.size}|${f.md5Checksum}`);
   }
 })().catch((e) => {
   console.error("GAGAL:", e.message);
