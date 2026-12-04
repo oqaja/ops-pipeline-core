@@ -55,6 +55,14 @@
   }
   if (dryRun) { console.log("DRY RUN - tidak menulis apa pun."); return; }
 
+  // Grid sheet cuma sebesar baris terakhir: tambah baris kosong dulu kalau kurang.
+  const meta = await sheets.spreadsheets.get({ spreadsheetId, fields: "sheets.properties" });
+  const prop = meta.data.sheets.map((x) => x.properties).find((x) => x.title === sheetName);
+  if (prop.gridProperties.rowCount < endRow) {
+    const add = endRow - prop.gridProperties.rowCount;
+    await sheets.spreadsheets.batchUpdate({ spreadsheetId, requestBody: { requests: [{ appendDimension: { sheetId: prop.sheetId, dimension: "ROWS", length: add } }] } });
+    console.log(`Grid ditambah ${add} baris (jadi ${endRow}).`);
+  }
   const w = (range, values) => sheets.spreadsheets.values.update({ spreadsheetId, range: `'${sheetName}'!${range}`, valueInputOption: "USER_ENTERED", requestBody: { values } });
   await w(`A${startRow}:C${endRow}`, seg1);
   await w(`${L(c2a)}${startRow}:${L(c2b)}${endRow}`, seg2);
