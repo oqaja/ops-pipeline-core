@@ -6,13 +6,13 @@ on:
         description: "true = cek saja, tidak menulis"
         required: true
         default: "true"
-concurrency:
-  group: sp-yt-affiliate-upload
-  cancel-in-progress: false
       fix_jam:
         description: "true = tulis ulang kolom JAM sebagai teks + verifikasi ketat (setelah append)"
         required: false
         default: "false"
+concurrency:
+  group: sp-yt-affiliate-upload
+  cancel-in-progress: false
 jobs:
   run:
     runs-on: ubuntu-latest
