@@ -81,8 +81,9 @@ function formatJadwal(date) {
 }
 
 function buildTitle(judul) {
-  const suffix = " #Shorts";
-  let base = String(judul || "").trim();
+  // Judul konten affiliate WAJIB huruf kecil semua di YouTube (pembeda dari konten organik).
+  const suffix = " #shorts";
+  let base = String(judul || "").trim().toLowerCase();
   const max = CONFIG.MAX_TITLE_LENGTH - suffix.length;
   if (base.length > max) base = base.substring(0, max).trim();
   return base + suffix;
