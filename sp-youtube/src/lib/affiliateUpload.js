@@ -26,7 +26,7 @@ const AFF = {
   AKUN,
 
   MAX_UPLOADS_PER_RUN: intEnv("AFFILIATE_MAX_UPLOADS_PER_RUN", 1),
-  MAX_UPLOADS_PER_DAY: intEnv("AFFILIATE_MAX_UPLOADS_PER_DAY", 8),
+  MAX_UPLOADS_PER_DAY: intEnv("AFFILIATE_MAX_UPLOADS_PER_DAY", 7),
   AHEAD_DAYS: intEnv("AFFILIATE_AHEAD_DAYS", 3), // cuma upload baris yang jadwalnya <= N hari ke depan
   MIN_LEAD_MINUTES: 30, // jadwal tayang minimal 30 menit dari sekarang (biar YouTube sempat proses)
 
