@@ -24,6 +24,12 @@
   const max = CONFIG.MAX_TITLE_LENGTH - suffix.length;
   let changed = 0, same = 0, missing = 0, failed = 0;
 
+  if (dryRun) {
+    try {
+      const me = await youtube.channels.list({ part: ["snippet"], mine: true });
+      for (const c of (me.data.items || [])) console.log(`TOKEN CHANNEL: ${c.id} "${c.snippet.title}"`);
+    } catch (e) { console.log("channels.list gagal:", String((e && e.message) || e).slice(0, 120)); }
+  }
   for (const row of rows) {
     const no = parseInt(String(row["NO"] || "").trim(), 10);
     const videoId = String(row[`VIDEO ID ${akun}`] || "").trim();
@@ -31,6 +37,7 @@
     try {
       const v = await getVideoStatus(youtube, videoId);
       if (!v) { missing++; console.log(`NO ${no} ${videoId}: video tidak ditemukan`); continue; }
+      if (dryRun) console.log(`INFO NO ${no} ${videoId}: channel=${v.snippet.channelId} "${v.snippet.channelTitle}" privacy=${v.status && v.status.privacyStatus} publishAt=${v.status && v.status.publishAt || "-"}`);
       let base = String(v.snippet.title || "").replace(/\s*#shorts\s*$/i, "").trim().toLowerCase();
       if (base.length > max) base = base.substring(0, max).trim();
       const next = base + suffix;
