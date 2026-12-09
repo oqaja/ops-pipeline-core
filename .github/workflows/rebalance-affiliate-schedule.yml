@@ -10,22 +10,22 @@ on:
         description: "Maksimal video per hari per akun"
         required: true
         default: "7"
+# Sengaja NGGAK pakai grup concurrency yang sama dengan uploader: run yang antri di grup itu bisa
+# kebatalin ("cancelled") kalau keduluan cron. Gantinya, step pertama nunggu sendiri sampai
+# upload SP & DFM/FAP/MT lagi nggak jalan, baru rebalance dijalankan.
 concurrency:
-  group: sp-yt-affiliate-upload
+  group: rebalance-affiliate-schedule
   cancel-in-progress: false
 jobs:
   run:
     runs-on: ubuntu-latest
-    # Kunci kedua: tunggu juga upload DFM/FAP/MT selesai, biar sheet nggak ditulis barengan.
-    concurrency:
-      group: affiliate-yt-upload-others
-      cancel-in-progress: false
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: sp-youtube
     permissions:
       contents: read
+      actions: read
     env:
       INSIGHTS_SPREADSHEET_ID: ${{ vars.INSIGHTS_SPREADSHEET_ID }}
       DRIVE_FOLDER_ID: ${{ vars.DRIVE_FOLDER_ID }}
@@ -37,6 +37,34 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run }}
       PER_DAY: ${{ inputs.per_day }}
     steps:
+      - name: Tunggu upload affiliate selesai
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sibuk() {
+            # Run yang antri/jalan lebih dari 30 menit dianggap nyangkut di GitHub (zombie), diabaikan.
+            batas=$(date -u -d '30 minutes ago' +%Y-%m-%dT%H:%M:%SZ)
+            n=0
+            for wf in sp-yt-affiliate-upload.yml affiliate-yt-upload-others.yml; do
+              for st in in_progress queued; do
+                c=$(gh api "repos/$GH_REPO/actions/workflows/$wf/runs?status=$st&per_page=20" --jq "[.workflow_runs[] | select(.created_at > \"$batas\")] | length")
+                n=$((n + c))
+              done
+            done
+            echo "$n"
+          }
+          for i in $(seq 1 60); do   # maks ~20 menit
+            if [ "$(sibuk)" = "0" ]; then
+              sleep 10                # cek sekali lagi biar yakin
+              if [ "$(sibuk)" = "0" ]; then echo "Uploader lagi kosong, lanjut rebalance."; exit 0; fi
+            fi
+            echo "Upload affiliate masih jalan/antri, tunggu 20 detik... (cek ke-$i)"
+            sleep 20
+          done
+          echo "::error::Uploader affiliate nggak kunjung kosong setelah ~20 menit. Coba jalankan rebalance lagi nanti."
+          exit 1
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
         with:
