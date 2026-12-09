@@ -1,5 +1,8 @@
 name: NSP IG - Post Insights
 on:
+  # Pemicu utama: Insight_Trigger.gs (Apps Script, jam presisi). Cron di bawah cuma cadangan.
+  repository_dispatch:
+    types: [insight-post-ig]
   schedule:
     - cron: '0 23 * * *'
   workflow_dispatch:

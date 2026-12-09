@@ -1,5 +1,8 @@
 name: NSP IG - Archive Recent Comments
 on:
+  # Pemicu utama: Insight_Trigger.gs (Apps Script, jam presisi). Cron di bawah cuma cadangan.
+  repository_dispatch:
+    types: [arsip-komentar-ig]
   schedule:
     - cron: '0 14 * * *'
   workflow_dispatch:

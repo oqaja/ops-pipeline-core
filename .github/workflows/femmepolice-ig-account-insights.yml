@@ -1,5 +1,8 @@
 name: FP IG - Account Insights
 on:
+  # Pemicu utama: Insight_Trigger.gs (Apps Script, jam presisi). Cron di bawah cuma cadangan.
+  repository_dispatch:
+    types: [insight-akun-ig]
   schedule:
     - cron: '0 4,9 * * *'
   workflow_dispatch:

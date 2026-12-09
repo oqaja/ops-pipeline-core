@@ -1,5 +1,8 @@
 name: SP YouTube - Post Insights
 on:
+  # Pemicu utama: Insight_Trigger.gs (Apps Script, jam presisi). Cron di bawah cuma cadangan.
+  repository_dispatch:
+    types: [insight-tiap-30-menit]
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
