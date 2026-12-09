@@ -15,7 +15,8 @@
     "backfill-post-insights": "node scripts/run-backfill-post-insights.js",
     "account-snapshot": "node scripts/run-account-snapshot.js",
     "comments": "node scripts/run-comments.js",
-    "regen-token": "node scripts/regen-refresh-token.js"
+    "regen-token": "node scripts/regen-refresh-token.js",
+    "send-replies": "node scripts/run-send-replies.js"
   },
   "dependencies": {
     "dotenv": "^18.0.3",
