@@ -169,14 +169,25 @@ async function runPostInsights({ sheets, youtube, youtubeAnalytics }) {
   await ensureVideoSheets(sheets);
   await ensureSpreadsheetLocale(sheets, CONFIG.INSIGHTS_SPREADSHEET_ID, CONFIG.SPREADSHEET_LOCALE);
 
+  // Cuma video yang SUDAH TAYANG. Video terjadwal (private + publishAt, mis. affiliate yang diupload
+  // 3 hari di depan) belum punya videoPublishedAt -> dilewati, biar nggak makan jatah 50 video.
   const videos = [];
   let pageToken = null;
-  while (videos.length < CONFIG.MAX_INSIGHTS_BATCH) {
+  let pages = 0;
+  let belumTayang = 0;
+  const nowMs = Date.now();
+  while (videos.length < CONFIG.MAX_INSIGHTS_BATCH && pages < CONFIG.MAX_INSIGHTS_PAGES) {
     const page = await listUploadsPage(youtube, uploadsPlaylistId, pageToken || undefined, 50);
-    videos.push(...page.items);
+    pages++;
+    for (const v of page.items) {
+      const tayangMs = Date.parse(v.publishedAt || "");
+      if (Number.isFinite(tayangMs) && tayangMs <= nowMs) videos.push(v);
+      else belumTayang++;
+    }
     pageToken = page.nextPageToken;
     if (!pageToken) break;
   }
+  console.log(`${belumTayang} video belum tayang (terjadwal) dilewati.`);
 
   if (videos.length === 0) {
     console.log("Tidak ada video ditemukan.");
