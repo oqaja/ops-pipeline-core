@@ -1,5 +1,8 @@
 name: Affiliate YouTube - Insight (SP, DFM, FAP, MT)
 on:
+  # Pemicu utama: Insight_Trigger.gs (Apps Script, jam presisi). Cron di bawah cuma cadangan.
+  repository_dispatch:
+    types: [insight-affiliate]
   schedule:
     - cron: '7 23,11 * * *'   # 06.07 & 18.07 WIB
   workflow_dispatch:

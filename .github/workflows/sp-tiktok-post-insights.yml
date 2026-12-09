@@ -1,5 +1,8 @@
 name: SP TikTok - Post Insights
 on:
+  # Pemicu utama: Insight_Trigger.gs (Apps Script, jam presisi). Cron di bawah cuma cadangan.
+  repository_dispatch:
+    types: [insight-post-tiktok]
   schedule:
     - cron: '0 13 * * *'
   workflow_dispatch:
