@@ -1,7 +1,5 @@
 name: Affiliate YouTube - Upload (DFM, FAP, MT)
 on:
-  repository_dispatch:
-    types: [run-main-automation]
   schedule:
     - cron: '*/20 * * * *'
   workflow_dispatch:
@@ -11,7 +9,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -37,10 +35,12 @@ jobs:
       AFFILIATE_AHEAD_DAYS: ${{ vars.AFFILIATE_AHEAD_DAYS }}
       AFFILIATE_AKUN: ${{ matrix.akun }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sp-youtube/package-lock.json
       - run: npm ci
       - run: npm run affiliate-upload
         env:

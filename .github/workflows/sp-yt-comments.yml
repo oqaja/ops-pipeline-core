@@ -9,6 +9,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: sp-youtube
@@ -21,10 +22,12 @@ jobs:
       DOCS_MASTER_ID: ${{ vars.DOCS_MASTER_ID }}
       CHANNEL_DESCRIPTION_TEMPLATE: ${{ vars.CHANNEL_DESCRIPTION_TEMPLATE }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sp-youtube/package-lock.json
       - run: npm ci
       - run: npm run comments
         env:

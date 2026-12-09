@@ -16,6 +16,10 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
+    # Kunci kedua: tunggu juga upload DFM/FAP/MT selesai, biar sheet nggak ditulis barengan.
+    concurrency:
+      group: affiliate-yt-upload-others
+      cancel-in-progress: false
     timeout-minutes: 20
     defaults:
       run:
@@ -33,10 +37,12 @@ jobs:
       DRY_RUN: ${{ inputs.dry_run }}
       PER_DAY: ${{ inputs.per_day }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sp-youtube/package-lock.json
       - run: npm ci
       - run: node scripts/rebalance-affiliate-schedule.js
         env:

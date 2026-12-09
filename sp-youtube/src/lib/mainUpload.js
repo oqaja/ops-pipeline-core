@@ -16,6 +16,11 @@ const {
   getUploadsPlaylistId,
   findManualUploadByDate,
 } = require("./youtubePublisher");
+const { findRecentUploadByTitle } = require("./youtubeChannel");
+
+// Anti dobel: sebelum upload, cek apakah video dgn judul sama baru masuk channel dalam N jam terakhir
+// (mis. run sebelumnya mati setelah upload tapi sebelum sempat nulis ke sheet).
+const DEDUPE_LOOKBACK_HOURS = 6;
 
 function sheetStatusFor(privacyStatus) {
   return privacyStatus === "public" ? CONFIG.POSTED_STATUS_VALUE : CONFIG.SCHEDULED_STATUS_VALUE;
@@ -48,6 +53,15 @@ async function processNewUpload(row, headerMap, { sheets, docs, drive, youtube }
     const description = buildDescription(deskripsiUser);
     const { privacyStatus, publishAt } = determinePrivacyAndSchedule(jadwalUpload);
     const statusToWrite = sheetStatusFor(privacyStatus);
+
+    const existing = await findRecentUploadByTitle(youtube, title, Date.now() - DEDUPE_LOOKBACK_HOURS * 3600 * 1000);
+    if (existing) {
+      await setCellValue(sheets, CONFIG.KALENDER_SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, headerMap[CONFIG.STATUS_COLUMN], statusToWrite);
+      await setCellValue(sheets, CONFIG.KALENDER_SPREADSHEET_ID, CONFIG.SHEET_NAME, nomorBaris, headerMap[CONFIG.POST_ID_COLUMN], existing.videoId);
+      await tulisCatatanYT(sheets, nomorBaris, headerMap[CONFIG.CATATAN_COLUMN], `Video sudah ada di YouTube (${existing.videoId}), di-link tanpa upload ulang.`);
+      console.log(`  Baris ${nomorBaris}: video sudah ada (${existing.videoId}), gak diupload ulang.`);
+      return;
+    }
 
     const fileStream = await downloadFileStream(drive, videoFile.id);
     const uploaded = await uploadVideo(youtube, { title, description, fileStream, privacyStatus, publishAt });
