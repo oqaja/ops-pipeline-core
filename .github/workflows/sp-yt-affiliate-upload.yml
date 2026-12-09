@@ -1,5 +1,9 @@
 name: SP YouTube - Affiliate Upload
 on:
+  # Pemicu utama: SP_Trigger.gs (Apps Script) ngirim run-main-automation tiap ~15 menit.
+  # Cron GitHub di bawah cuma cadangan, sering telat berjam-jam / kelewat.
+  repository_dispatch:
+    types: [run-main-automation]
   schedule:
     - cron: '*/20 * * * *'
   workflow_dispatch:
