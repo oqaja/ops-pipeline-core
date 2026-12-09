@@ -7,6 +7,7 @@ const {
 const { getState, setState, deleteState, reportBackfillDone } = require("./stateStore");
 const { parseFlexibleDate, toSheetDateString } = require("./dateUtils");
 const { getChannelInfo, listUploadsPage, getChannelStatistics, getVideoDetails } = require("./youtubeChannel");
+const { readInsightFilter, describeFilter, inDateRange, jenisCocok } = require("./insightFilter");
 
 const VIDEO_INSIGHT_HEADERS = [
   "Judul Video", "Tanggal Upload", "Video ID", "Link Video", "Durasi (detik)",
@@ -95,16 +96,21 @@ async function resolveCrossSheetDuplicates(sheets) {
   if (delA.length || delB.length) console.log(`  (cross-dedupe) ${a}: -${delA.length}, ${b}: -${delB.length}`);
 }
 
-/** Proses sekumpulan video: ambil durasi + metrik, tulis ke sheet yang benar. */
-async function processVideos(videos, { sheets, youtube, youtubeAnalytics }) {
-  const videoIds = videos.map((v) => v.videoId);
-  const detailsMap = await getVideoDetails(youtube, videoIds);
-  const metricsMap = await fetchMetricsForVideos(youtubeAnalytics, videoIds);
+/**
+ * Proses sekumpulan video (maks 50 - batas videos.list): ambil durasi + metrik, tulis ke sheet yang benar.
+ * `filter` (opsional): cuma video dengan jenis yang cocok yang ditarik metriknya & ditulis.
+ */
+async function processVideos(videos, { sheets, youtube, youtubeAnalytics }, filter = null, maxTulis = Infinity) {
+  const allIds = videos.map((v) => v.videoId);
+  const detailsMap = await getVideoDetails(youtube, allIds);
   const now = new Date();
   let shorts = 0;
   let landscape = 0;
   let skipped = 0;
+  let bedaJenis = 0;
 
+  // Pilah dulu berdasar durasi, biar kuota Analytics cuma kepakai buat jenis yang diminta.
+  const todo = [];
   for (const video of videos) {
     const details = detailsMap[video.videoId];
     if (!details || details.durationSeconds === undefined || details.durationSeconds === null) {
@@ -113,9 +119,19 @@ async function processVideos(videos, { sheets, youtube, youtubeAnalytics }) {
       skipped++;
       continue;
     }
-
-    const m = metricsMap[video.videoId] || {};
     const isShorts = details.durationSeconds <= CONFIG.SHORTS_MAX_DURATION_SEC;
+    if (!jenisCocok(filter, isShorts)) {
+      bedaJenis++;
+      continue;
+    }
+    if (todo.length >= maxTulis) continue; // jatah sudah penuh - sisanya nggak usah ditarik
+    todo.push({ video, details, isShorts });
+  }
+
+  const metricsMap = await fetchMetricsForVideos(youtubeAnalytics, todo.map((t) => t.video.videoId));
+
+  for (const { video, details, isShorts } of todo) {
+    const m = metricsMap[video.videoId] || {};
     const targetSheet = isShorts ? CONFIG.INSIGHTS_SHORTS_SHEET_NAME : CONFIG.INSIGHTS_LANDSCAPE_SHEET_NAME;
 
     const rowData = [
@@ -140,7 +156,7 @@ async function processVideos(videos, { sheets, youtube, youtubeAnalytics }) {
     else landscape++;
   }
 
-  return { shorts, landscape, skipped };
+  return { shorts, landscape, skipped, bedaJenis };
 }
 
 /** Dedupe + format tanggal seragam + sort terbaru-di-atas untuk satu sheet video. */
@@ -163,40 +179,98 @@ async function finalizeVideoSheet(sheets, sheetName, { normalize = false } = {})
  * Refresh insight video TERBARU (MAX_INSIGHTS_BATCH video paling baru). Selalu mulai
  * dari video terbaru - tidak pakai cursor yang muter. Untuk mengisi seluruh histori,
  * pakai backfillAllVideos.
+ *
+ * Run manual bisa dikasih filter (lihat insightFilter.js):
+ *  - jenis saja      -> 50 video terbaru dari jenis itu
+ *  - rentang tanggal -> SEMUA video yang tayang di rentang itu (tanpa batas 50)
  */
 async function runPostInsights({ sheets, youtube, youtubeAnalytics }) {
+  const filter = readInsightFilter();
+  console.log(`Filter: ${describeFilter(filter)}`);
+
   const { uploadsPlaylistId } = await getChannelInfo(youtube);
   await ensureVideoSheets(sheets);
   await ensureSpreadsheetLocale(sheets, CONFIG.INSIGHTS_SPREADSHEET_ID, CONFIG.SPREADSHEET_LOCALE);
 
+  const pakaiRentang = !!(filter && filter.fromMs !== null);
+  const targetJumlah = pakaiRentang ? Infinity : CONFIG.MAX_INSIGHTS_BATCH;
+  // Tanpa rentang: cukup beberapa halaman terbaru. Dengan rentang: telusuri mundur sampai lewat tanggal awal.
+  const maxPages = pakaiRentang ? CONFIG.MAX_INSIGHTS_RANGE_PAGES : CONFIG.MAX_INSIGHTS_PAGES * (filter ? 3 : 1);
+  // Video terjadwal masuk daftar upload lebih dulu dari tanggal tayangnya -> kasih jarak aman sebelum berhenti.
+  const batasBerhentiMs = pakaiRentang ? filter.fromMs - CONFIG.INSIGHTS_RANGE_STOP_MARGIN_DAYS * 86400000 : null;
+
   // Cuma video yang SUDAH TAYANG. Video terjadwal (private + publishAt, mis. affiliate yang diupload
   // 3 hari di depan) belum punya videoPublishedAt -> dilewati, biar nggak makan jatah 50 video.
-  const videos = [];
   let pageToken = null;
   let pages = 0;
   let belumTayang = 0;
+  let luarRentang = 0;
+  let totalBedaJenis = 0;
+  let pending = [];
+  const total = { shorts: 0, landscape: 0, skipped: 0 };
   const nowMs = Date.now();
-  while (videos.length < CONFIG.MAX_INSIGHTS_BATCH && pages < CONFIG.MAX_INSIGHTS_PAGES) {
+
+  const flush = async (items) => {
+    for (let i = 0; i < items.length; i += 50) {
+      const chunk = items.slice(i, i + 50);
+      const sisa = targetJumlah - (total.shorts + total.landscape);
+      if (sisa <= 0) break;
+      const r = await processVideos(chunk, { sheets, youtube, youtubeAnalytics }, filter, sisa);
+      total.shorts += r.shorts;
+      total.landscape += r.landscape;
+      total.skipped += r.skipped;
+      totalBedaJenis += r.bedaJenis;
+    }
+  };
+  const sudahCukup = () => total.shorts + total.landscape >= targetJumlah;
+
+  while (!sudahCukup() && pages < maxPages) {
     const page = await listUploadsPage(youtube, uploadsPlaylistId, pageToken || undefined, 50);
     pages++;
+    let lewatBatas = false;
     for (const v of page.items) {
       const tayangMs = Date.parse(v.publishedAt || "");
-      if (Number.isFinite(tayangMs) && tayangMs <= nowMs) videos.push(v);
-      else belumTayang++;
+      if (!(Number.isFinite(tayangMs) && tayangMs <= nowMs)) {
+        belumTayang++;
+      } else if (!inDateRange(filter, tayangMs)) {
+        luarRentang++;
+      } else {
+        pending.push(v);
+      }
+      const addedMs = Date.parse(v.addedAt || "");
+      if (batasBerhentiMs !== null && Number.isFinite(addedMs) && addedMs < batasBerhentiMs) lewatBatas = true;
     }
-    pageToken = page.nextPageToken;
-    if (!pageToken) break;
-  }
-  console.log(`${belumTayang} video belum tayang (terjadwal) dilewati.`);
 
-  if (videos.length === 0) {
-    console.log("Tidak ada video ditemukan.");
+    if (pakaiRentang) {
+      // Proses per halaman biar memori & penulisan sheet tetap kecil.
+      await flush(pending);
+      pending = [];
+    } else {
+      // Tanpa rentang: ambil secukupnya sampai dapat targetJumlah video (setelah filter jenis).
+      while (pending.length && !sudahCukup()) {
+        const sisa = targetJumlah - (total.shorts + total.landscape);
+        const ambil = filter ? 50 : Math.min(50, sisa); // tanpa filter: jumlahnya pas 50 seperti dulu
+        await flush(pending.splice(0, ambil));
+      }
+      pending = [];
+    }
+
+    pageToken = page.nextPageToken;
+    if (!pageToken || lewatBatas) break;
+  }
+
+  console.log(`${belumTayang} video belum tayang (terjadwal) dilewati.`);
+  if (pakaiRentang) console.log(`${luarRentang} video di luar rentang tanggal dilewati.`);
+  if (filter && filter.jenis !== "semua") console.log(`${totalBedaJenis} video beda jenis dilewati.`);
+  if (pakaiRentang && pageToken && pages >= maxPages) {
+    console.log(`(peringatan) Berhenti di batas ${maxPages} halaman - rentang mungkin belum ketarik semua. Persempit rentang atau naikin MAX_INSIGHTS_RANGE_PAGES.`);
+  }
+
+  if (total.shorts + total.landscape + total.skipped === 0) {
+    console.log("Tidak ada video yang cocok.");
     return;
   }
-
-  const batch = videos.slice(0, CONFIG.MAX_INSIGHTS_BATCH);
-  const { shorts, landscape, skipped } = await processVideos(batch, { sheets, youtube, youtubeAnalytics });
-  console.log(`Refresh selesai: ${shorts} Shorts, ${landscape} Landscape, ${skipped} ditunda.`);
+  console.log(`Refresh selesai: ${total.shorts} Shorts, ${total.landscape} Landscape, ${total.skipped} ditunda.`);
 
   await resolveCrossSheetDuplicates(sheets);
   for (const name of VIDEO_SHEETS) await finalizeVideoSheet(sheets, name);

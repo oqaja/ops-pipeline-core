@@ -6,13 +6,29 @@ on:
   schedule:
     - cron: '*/30 * * * *'
   workflow_dispatch:
+    # Pilihan ini cuma muncul saat "Run workflow" manual. Run otomatis (Apps Script / cron)
+    # tetap kayak biasa: 50 video terbaru yang sudah tayang, semua jenis.
+    inputs:
+      jenis:
+        description: 'Jenis konten'
+        type: choice
+        options: [semua, pendek, panjang]
+        default: semua
+      dari:
+        description: 'Dari tanggal/bulan tayang (kosong = 50 video terbaru). Contoh: 2026-11-01, 01/11/2026, 2026-11, 11/2026'
+        type: string
+        required: false
+      sampai:
+        description: 'Sampai tanggal/bulan (kosong = sampai hari ini; kalau "dari" berupa bulan = akhir bulan itu)'
+        type: string
+        required: false
 concurrency:
   group: sp-yt-insights
   cancel-in-progress: false
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: sp-youtube
@@ -40,3 +56,6 @@ jobs:
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.SP_YT_REFRESH_TOKEN }}
           SECRETS_WRITE_PAT: ${{ secrets.SECRETS_WRITE_PAT }}
+          INSIGHT_JENIS: ${{ inputs.jenis }}
+          INSIGHT_DARI: ${{ inputs.dari }}
+          INSIGHT_SAMPAI: ${{ inputs.sampai }}

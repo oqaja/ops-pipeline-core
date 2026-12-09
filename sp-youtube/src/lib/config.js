@@ -49,6 +49,8 @@ const CONFIG = {
 
   MAX_INSIGHTS_BATCH: 50, // video per run buat refresh insight terbaru
   MAX_INSIGHTS_PAGES: 4, // maks halaman (x50) yang dibaca buat ngumpulin 50 video yang sudah tayang
+  MAX_INSIGHTS_RANGE_PAGES: 60, // run manual pakai rentang tanggal: maks 60 x 50 = 3000 video ditelusuri
+  INSIGHTS_RANGE_STOP_MARGIN_DAYS: 30, // berhenti nelusuri kalau video sudah masuk daftar upload >30 hari sebelum tanggal awal
   BACKFILL_MAX_PAGES_PER_RUN: 2, // 2 x 50 = 100 video per batch backfill (aman dari rate limit Sheets)
   BACKFILL_CURSOR_KEY: "SP_YT_BACKFILL_CURSOR",
   BACKFILL_DONE_KEY: "SP_YT_BACKFILL_DONE",
