@@ -12,6 +12,7 @@ jobs:
   run:
     name: FP IG - Account Insights
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: femmepolice-instagram
@@ -22,10 +23,12 @@ jobs:
       DOCS_MASTER_ID: ${{ vars.DOCS_MASTER_ID }}
       FEMMEPOLICE_IG_BUSINESS_ACCOUNT_ID: ${{ vars.FEMMEPOLICE_IG_BUSINESS_ACCOUNT_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
+          cache-dependency-path: femmepolice-instagram/package-lock.json
       - run: npm ci
       - run: npm run account-insights
         env:

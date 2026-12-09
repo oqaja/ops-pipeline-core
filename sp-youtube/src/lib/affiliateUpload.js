@@ -12,6 +12,7 @@ const { CONFIG } = require("./config");
 const { readSheetAsObjects, getHeaderColumnMap, setCellValue } = require("./sheetsHelper");
 const { combineDateAndTime, toSheetDateString } = require("./dateUtils");
 const { uploadVideo, updateVideoSchedule } = require("./youtubePublisher");
+const { findRecentUploadByTitle } = require("./youtubeChannel");
 
 function intEnv(name, fallback) {
   const n = parseInt(process.env[name] || "", 10);
@@ -29,6 +30,11 @@ const AFF = {
   MAX_UPLOADS_PER_DAY: intEnv("AFFILIATE_MAX_UPLOADS_PER_DAY", 7),
   AHEAD_DAYS: intEnv("AFFILIATE_AHEAD_DAYS", 3), // cuma upload baris yang jadwalnya <= N hari ke depan
   MIN_LEAD_MINUTES: 30, // jadwal tayang minimal 30 menit dari sekarang (biar YouTube sempat proses)
+  // Anti dobel: sebelum upload, cek dulu apakah video dgn judul sama sudah masuk channel dalam N jam terakhir.
+  DEDUPE_LOOKBACK_HOURS: 6,
+  // Baris "Proses" yang lebih tua dari ini & videonya gak ada di YouTube => dianggap run-nya mati, diantrikan lagi.
+  // Harus > timeout workflow upload (60 menit).
+  STUCK_AFTER_MINUTES: 90,
 
   COL_TANGGAL: "TANGGAL",
   COL_JAM: "JAM (WIB)",
@@ -40,6 +46,7 @@ const AFF = {
   COL_VIDEO_ID: `VIDEO ID ${AKUN}`,
 
   ST_BELUM: "Belum",
+  ST_PROSES: "Proses", // lagi diupload; kalau run mati di tengah jalan, baris ini gak diupload ulang otomatis
   ST_SCHEDULED: "Scheduled",
   ST_TAYANG: "Tayang",
   ST_GAGAL: "Gagal",
@@ -151,10 +158,48 @@ async function writeOwnNote(sheets, headerMap, row, text) {
   row[AFF.COL_CATATAN] = merged;
 }
 
+// Catatan "[AKUN] Upload sukses <hari ini> ..." dipakai buat ngitung batas harian. Kalau ada catatan lain
+// di hari yang sama (mis. Reschedule), bagian "Upload sukses" tetap dipertahankan di depan, dipisah " ; ".
+const NOTE_SUB_SEP = " ; ";
+
+function keepUploadHead(row, text) {
+  const own = getOwnNote(row);
+  const headPrefix = `[${AKUN}] Upload sukses ${todayWibKey()}`;
+  if (!own.startsWith(headPrefix) || text.startsWith(`[${AKUN}] Upload sukses`)) return text;
+  const head = own.split(NOTE_SUB_SEP)[0];
+  return `${head}${NOTE_SUB_SEP}${text.slice(`[${AKUN}] `.length)}`;
+}
+
 async function writeNoteIfChanged(sheets, headerMap, row, note) {
-  const text = `[${AKUN}] ${note}`;
+  const text = keepUploadHead(row, `[${AKUN}] ${note}`);
   if (getOwnNote(row) === text) return;
   await writeOwnNote(sheets, headerMap, row, text);
+}
+
+async function setStatus(sheets, headerMap, row, status) {
+  await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_STATUS, status);
+  row[AFF.COL_STATUS] = status;
+}
+
+/** "2026-12-09 10:20" (WIB) -> epoch ms. */
+function parseWib(str) {
+  const m = String(str || "").match(/(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2})/);
+  if (!m) return null;
+  const ms = Date.parse(`${m[1]}T${m[2]}:00+07:00`);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/** Tandai baris sudah punya video di YouTube (hasil upload ATAU ketemu dari pengecekan anti dobel). */
+async function markUploaded(sheets, headerMap, row, videoId, jadwal, extra) {
+  await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_VIDEO_ID, videoId);
+  row[AFF.COL_VIDEO_ID] = videoId;
+  await setStatus(sheets, headerMap, row, AFF.ST_SCHEDULED);
+  await writeOwnNote(
+    sheets,
+    headerMap,
+    row,
+    `[${AKUN}] Upload sukses ${nowWibString()} -> tayang ${formatJadwal(jadwal)} WIB.${extra ? " " + extra : ""}`
+  );
 }
 
 function jadwalOf(row) {
@@ -206,7 +251,38 @@ async function syncScheduledRows(rows, headerMap, { sheets, youtube }) {
   }
 }
 
-/** 2) Upload baris "Belum" yang jadwalnya paling dekat. */
+/**
+ * 2) Beresin baris "Proses" sisa run yang mati di tengah upload.
+ *    - Videonya ternyata sudah ada di YouTube => tulis VIDEO ID + Scheduled (gak diupload ulang).
+ *    - Gak ada & sudah lewat STUCK_AFTER_MINUTES => balikin ke "Belum" biar diupload lagi.
+ *    - Gak ada & masih baru => tunggu run berikutnya (YouTube kadang telat nampilin video baru).
+ */
+async function recoverStuckRows(rows, headerMap, { sheets, youtube }) {
+  const stuck = rows.filter((r) => String(r[AFF.COL_STATUS] || "").trim() === AFF.ST_PROSES);
+  for (const row of stuck) {
+    const judul = String(row[AFF.COL_JUDUL] || "").trim();
+    const startedMs = parseWib(getOwnNote(row).match(/Proses upload ([\d-]+ [\d:]+)/)?.[1]);
+    const sinceMs = (startedMs || Date.now() - AFF.DEDUPE_LOOKBACK_HOURS * 3600 * 1000) - 10 * 60 * 1000;
+    const found = judul ? await findRecentUploadByTitle(youtube, buildTitle(judul), sinceMs) : null;
+    const jadwal = jadwalOf(row);
+
+    if (found && jadwal) {
+      await markUploaded(sheets, headerMap, row, found.videoId, jadwal, "(Dipulihkan: run sebelumnya terputus, video sudah ada di YouTube.)");
+      console.log(`  Pulihkan baris ${row._rowNumber}: video ${found.videoId} sudah ada, gak diupload ulang.`);
+      continue;
+    }
+    const ageMin = startedMs ? (Date.now() - startedMs) / 60000 : Infinity;
+    if (ageMin >= AFF.STUCK_AFTER_MINUTES) {
+      await setStatus(sheets, headerMap, row, AFF.ST_BELUM);
+      await writeNoteIfChanged(sheets, headerMap, row, `Upload sebelumnya terputus & videonya gak ada di YouTube - diantrikan lagi (${nowWibString()}).`);
+      console.log(`  Baris ${row._rowNumber} macet di Proses ${Math.round(ageMin)} menit, video gak ada -> balik ke Belum.`);
+    } else {
+      console.log(`  Baris ${row._rowNumber} masih Proses (${Math.round(ageMin)} menit), cek lagi run berikutnya.`);
+    }
+  }
+}
+
+/** 3) Upload baris "Belum" yang jadwalnya paling dekat. */
 async function uploadPendingRows(rows, headerMap, { sheets, drive, youtube }) {
   const now = Date.now();
   const minTime = now + AFF.MIN_LEAD_MINUTES * 60 * 1000;
@@ -254,36 +330,52 @@ async function uploadPendingRows(rows, headerMap, { sheets, drive, youtube }) {
     const fileId = String(row[AFF.COL_FILE_ID] || "").trim();
     console.log(`Upload baris ${row._rowNumber}: ${judul} (tayang ${jadwal.toISOString()})`);
 
+    const title = buildTitle(judul);
+    let markedProses = false;
     try {
       if (!fileId) throw new Error("DRIVE FILE ID kosong.");
+
+      // Anti dobel: kalau video dgn judul sama baru aja masuk channel, jangan upload lagi.
+      const existing = await findRecentUploadByTitle(youtube, title, Date.now() - AFF.DEDUPE_LOOKBACK_HOURS * 3600 * 1000);
+      if (existing) {
+        await markUploaded(sheets, headerMap, row, existing.videoId, jadwal, "(Video sudah ada di YouTube, gak diupload ulang.)");
+        console.log(`  Sudah ada di YouTube (${existing.videoId}), gak diupload ulang.`);
+        done++;
+        quotaLeft--;
+        continue;
+      }
+
+      // Tandai "Proses" dulu. Kalau run mati pas upload, baris ini gak dianggap "Belum" lagi.
+      await setStatus(sheets, headerMap, row, AFF.ST_PROSES);
+      await writeOwnNote(sheets, headerMap, row, `[${AKUN}] Proses upload ${nowWibString()}`);
+      markedProses = true;
+
       const file = await getDriveFileStream(drive, fileId);
       const uploaded = await uploadVideo(youtube, {
-        title: buildTitle(judul),
+        title,
         description: buildDescription(judul, row[AFF.COL_BRAND]),
         fileStream: file.stream,
         privacyStatus: "private",
         publishAt: jadwal.toISOString(),
       });
 
-      await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_VIDEO_ID, uploaded.id);
-      await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_STATUS, AFF.ST_SCHEDULED);
-      await writeOwnNote(
-        sheets,
-        headerMap,
-        row,
-        `[${AKUN}] Upload sukses ${nowWibString()} -> tayang ${formatJadwal(jadwal)} WIB.`
-      );
+      await markUploaded(sheets, headerMap, row, uploaded.id, jadwal);
       console.log(`  BERHASIL: ${uploaded.id}`);
       done++;
       quotaLeft--;
     } catch (e) {
+      // Upload pasti gagal (error dari API) => "Proses" dibalikin ke "Belum" sebelum lanjut.
+      if (markedProses && (isAuthError(e) || isLimitError(e))) await setStatus(sheets, headerMap, row, AFF.ST_BELUM);
       if (isAuthError(e)) throw e; // token bermasalah: stop total biar workflow merah & ketahuan
       if (isLimitError(e)) {
-        await writeNoteIfChanged(sheets, headerMap, row, `Antri: kena limit/kuota YouTube (${nowWibString()}). Otomatis dicoba lagi.`);
+        const jenis = /exceeded the number of videos|uploadLimitExceeded/i.test(String(e.message || e))
+          ? "batas upload harian channel"
+          : "kuota/limit API YouTube";
+        await writeNoteIfChanged(sheets, headerMap, row, `Antri: kena ${jenis} (${nowWibString()}). Otomatis dicoba lagi.`);
         console.log(`  Kena limit YouTube, berhenti dulu: ${e.message}`);
         break;
       }
-      await writeCell(sheets, headerMap, row._rowNumber, AFF.COL_STATUS, AFF.ST_GAGAL);
+      await setStatus(sheets, headerMap, row, AFF.ST_GAGAL);
       await writeOwnNote(sheets, headerMap, row, `[${AKUN}] Error upload ${nowWibString()}: ${String(e.message || e).slice(0, 300)}`);
       console.log(`  GAGAL baris ${row._rowNumber}: ${e.message}`);
     }
@@ -300,6 +392,7 @@ async function runAffiliateUpload({ sheets, drive, youtube }) {
 
   const { rows } = await readSheetAsObjects(sheets, AFF.SPREADSHEET_ID, AFF.SHEET_NAME);
   await syncScheduledRows(rows, headerMap, { sheets, youtube });
+  await recoverStuckRows(rows, headerMap, { sheets, youtube });
   await uploadPendingRows(rows, headerMap, { sheets, drive, youtube });
   console.log("Selesai proses Affiliate Upload.");
 }

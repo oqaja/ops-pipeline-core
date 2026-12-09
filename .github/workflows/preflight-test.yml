@@ -1,0 +1,30 @@
+name: Preflight - Test Otomatis
+# Jalanin test di preflight/test tiap ada perubahan kode preflight, biar aturan yang salah
+# ketahuan di sini (workflow merah) sebelum kena konten asli. Nggak nyentuh sheet/API asli.
+on:
+  push:
+    paths:
+      - 'preflight/**'
+      - '.github/workflows/preflight-test.yml'
+  pull_request:
+    paths:
+      - 'preflight/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: preflight
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: preflight/package-lock.json
+      - run: npm ci
+      - run: npm test

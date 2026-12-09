@@ -6,6 +6,7 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: sp-instagram
@@ -16,10 +17,12 @@ jobs:
       DOCS_MASTER_ID: ${{ vars.DOCS_MASTER_ID }}
       SP_IG_BUSINESS_ACCOUNT_ID: ${{ vars.SP_IG_BUSINESS_ACCOUNT_ID }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 22
+          cache: npm
+          cache-dependency-path: sp-instagram/package-lock.json
       - run: npm ci
       - run: npm run archive-recent-comments
         env:

@@ -24,8 +24,30 @@ async function listUploadsPage(youtube, uploadsPlaylistId, pageToken, maxResults
     videoId: item.contentDetails.videoId,
     title: item.snippet.title,
     publishedAt: item.contentDetails.videoPublishedAt,
+    addedAt: item.snippet.publishedAt, // kapan video masuk ke daftar upload channel (~ waktu upload)
   }));
   return { items, nextPageToken: res.data.nextPageToken || null };
+}
+
+/**
+ * Cari video yang BARU diupload ke channel ini dengan judul yang sama persis (huruf besar/kecil diabaikan).
+ * Dipakai sebelum upload supaya run yang sempat terputus nggak bikin video dobel.
+ * Cuma cek 50 upload terakhir yang masuk setelah `sinceMs`. Biaya: 2 unit kuota (channels.list + playlistItems.list).
+ */
+async function findRecentUploadByTitle(youtube, title, sinceMs) {
+  const norm = (x) => String(x || "").trim().toLowerCase();
+  const target = norm(title);
+  if (!target) return null;
+  const { uploadsPlaylistId } = await getChannelInfo(youtube);
+  const { items } = await listUploadsPage(youtube, uploadsPlaylistId, null, 50);
+  return (
+    items.find((it) => {
+      if (norm(it.title) !== target) return false;
+      if (!sinceMs) return true;
+      const added = Date.parse(it.addedAt || "");
+      return Number.isFinite(added) && added >= sinceMs;
+    }) || null
+  );
 }
 
 async function getChannelStatistics(youtube) {
@@ -65,4 +87,4 @@ async function getVideoDetails(youtube, videoIds) {
   return map;
 }
 
-module.exports = { getChannelInfo, listUploadsPage, getChannelStatistics, getVideoDetails, parseISO8601Duration };
+module.exports = { getChannelInfo, listUploadsPage, findRecentUploadByTitle, getChannelStatistics, getVideoDetails, parseISO8601Duration };
