@@ -1,10 +1,12 @@
 name: Preflight - Cek Kelengkapan Konten
 # Acc -> cek file (SIAP UPLOAD), caption (BRIEF 2026), data sheet -> Ready / Gagal.
 # Event content-acc-* dikirim TriggerAccGithub.gs (onEdit) dan tombol "Upload sekarang" di TIMELINE KALENDER.
-# Cron = penyapu: nangkep baris Acc yang nggak kepicu onEdit (hasil paste, diubah lewat API, dll).
+# Penyapu: nangkep baris Acc yang nggak kepicu onEdit (hasil paste, diubah lewat API / TIMELINE KALENDER, dll).
+#   - run-main-automation: dikirim SP_Trigger.gs (Apps Script) tiap ~15 menit -> penyapu utama yang tepat waktu.
+#   - cron di bawah cuma cadangan; GitHub sering telat berjam-jam / melewatkan jadwal.
 on:
   repository_dispatch:
-    types: [content-acc-tt, content-acc-yt, content-acc-ig-sp, content-acc-ig-nsp, content-acc-ig-fp]
+    types: [content-acc-tt, content-acc-yt, content-acc-ig-sp, content-acc-ig-nsp, content-acc-ig-fp, run-main-automation]
   schedule:
     - cron: '*/10 * * * *'
   workflow_dispatch:
