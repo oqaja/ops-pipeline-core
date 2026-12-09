@@ -203,6 +203,60 @@ async function upsertRowByKey(sheets, spreadsheetId, sheetName, keyColumnName, k
   return afterRows.length + 1;
 }
 
+/**
+ * Upsert BANYAK baris sekaligus berdasarkan kolom kunci: sheet dibaca SEKALI, baris lama
+ * di-update dalam satu batchUpdate, baris baru di-append dalam satu call.
+ * (upsertRowByKey baca sheet ulang per baris -> gampang kena limit Sheets kalau ratusan video.)
+ * Dobel key warisan dibiarkan; dibersihkan dedupeSheetByKey setelahnya.
+ * entries: [{ key, rowData }]
+ */
+async function upsertRowsByKey(sheets, spreadsheetId, sheetName, keyColumnName, entries) {
+  if (!entries || entries.length === 0) return { updated: 0, appended: 0 };
+  const { rows } = await readSheetAsObjects(sheets, spreadsheetId, sheetName);
+  const rowByKey = new Map();
+  for (const r of rows) {
+    const k = String(r[keyColumnName] || "").trim();
+    if (k && !rowByKey.has(k)) rowByKey.set(k, r._rowNumber);
+  }
+
+  const updates = [];
+  const appends = [];
+  const seen = new Map(); // key sama 2x dalam satu batch -> pakai yang terakhir
+  for (const { key, rowData } of entries) seen.set(String(key).trim(), rowData);
+  for (const [key, rowData] of seen) {
+    const rowNumber = rowByKey.get(key);
+    if (rowNumber) {
+      const lastColLetter = columnNumberToLetter(rowData.length);
+      updates.push({ range: `'${sheetName}'!A${rowNumber}:${lastColLetter}${rowNumber}`, values: [formatRowForSheets(rowData)] });
+    } else {
+      appends.push(formatRowForSheets(rowData));
+    }
+  }
+
+  if (updates.length) {
+    await withRateLimitRetry(
+      () => sheets.spreadsheets.values.batchUpdate({
+        spreadsheetId,
+        requestBody: { valueInputOption: "USER_ENTERED", data: updates },
+      }),
+      "upsertRowsByKey(update)"
+    );
+  }
+  if (appends.length) {
+    await withRateLimitRetry(
+      () => sheets.spreadsheets.values.append({
+        spreadsheetId,
+        range: `'${sheetName}'!A1`,
+        valueInputOption: "USER_ENTERED",
+        insertDataOption: "INSERT_ROWS",
+        requestBody: { values: appends },
+      }),
+      "upsertRowsByKey(append)"
+    );
+  }
+  return { updated: updates.length, appended: appends.length };
+}
+
 /** Hapus baris berdasarkan nomor baris (1-indexed). Diurut menurun supaya index tidak bergeser. */
 async function deleteRowsByNumbers(sheets, spreadsheetId, sheetName, rowNumbers) {
   if (!rowNumbers || rowNumbers.length === 0) return;
@@ -337,7 +391,11 @@ async function normalizeDateColumn(sheets, spreadsheetId, sheetName, colNumber, 
 }
 
 /** Pastikan locale spreadsheet = locale target (default id_ID), supaya "mmm" render "Agu" bukan "Aug". Idempoten. */
+const localeDone = new Set();
+
 async function ensureSpreadsheetLocale(sheets, spreadsheetId, locale = "id_ID") {
+  if (localeDone.has(spreadsheetId)) return;
+  localeDone.add(spreadsheetId); // cukup sekali per run
   try {
     const res = await withRateLimitRetry(
       () => sheets.spreadsheets.get({ spreadsheetId, fields: "properties.locale" }),
@@ -355,7 +413,10 @@ async function ensureSpreadsheetLocale(sheets, spreadsheetId, locale = "id_ID") 
     );
     console.log(`  (info) Locale spreadsheet di-set dari '${current || "?"}' ke '${locale}'.`);
   } catch (err) {
-    console.log(`  (info) Gagal set locale spreadsheet: ${err.message}`);
+    // Sheets API nolak "id_ID" (Unsupported locale) -> locale dibiarkan apa adanya. Bukan error:
+    // tanggal ditulis format YYYY-MM-DD dan format tampilannya diatur per kolom. Nggak usah ramein log.
+    if (/Unsupported locale/i.test(err.message || "")) return;
+    console.log(`  (info) Locale spreadsheet dilewati: ${err.message}`);
   }
 }
 
@@ -503,6 +564,7 @@ module.exports = {
   appendRow,
   ensureSheetWithHeaders,
   upsertRowByKey,
+  upsertRowsByKey,
   deleteRowsByNumbers,
   dedupeSheetByKey,
   sortByColumnDesc,

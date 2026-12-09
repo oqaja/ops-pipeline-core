@@ -1,6 +1,6 @@
 const { CONFIG } = require("./config");
 const {
-  ensureSheetWithHeaders, upsertRowByKey, appendRow, sortByColumnDesc, getHeaderColumnMap,
+  ensureSheetWithHeaders, upsertRowByKey, upsertRowsByKey, appendRow, sortByColumnDesc, getHeaderColumnMap,
   readSheetAsObjects, deleteRowsByNumbers, dedupeSheetByKey, applyColumnDateFormat,
   normalizeDateColumn, ensureSpreadsheetLocale, upsertRowByDate, dedupeSheetByDate,
 } = require("./sheetsHelper");
@@ -129,6 +129,7 @@ async function processVideos(videos, { sheets, youtube, youtubeAnalytics }, filt
   }
 
   const metricsMap = await fetchMetricsForVideos(youtubeAnalytics, todo.map((t) => t.video.videoId));
+  const perSheet = new Map();
 
   for (const { video, details, isShorts } of todo) {
     const m = metricsMap[video.videoId] || {};
@@ -151,9 +152,15 @@ async function processVideos(videos, { sheets, youtube, youtubeAnalytics }, filt
       now,
     ];
 
-    await upsertRowByKey(sheets, CONFIG.INSIGHTS_SPREADSHEET_ID, targetSheet, "Video ID", video.videoId, rowData);
+    if (!perSheet.has(targetSheet)) perSheet.set(targetSheet, []);
+    perSheet.get(targetSheet).push({ key: video.videoId, rowData });
     if (isShorts) shorts++;
     else landscape++;
+  }
+
+  // Tulis sekaligus per sheet (1x baca + maks 2x tulis), bukan per video.
+  for (const [sheetName, entries] of perSheet) {
+    await upsertRowsByKey(sheets, CONFIG.INSIGHTS_SPREADSHEET_ID, sheetName, "Video ID", entries);
   }
 
   return { shorts, landscape, skipped, bedaJenis };
