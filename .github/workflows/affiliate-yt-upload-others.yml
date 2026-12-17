@@ -1,4 +1,4 @@
-name: Affiliate YouTube - Upload (DFM, FAP, MT)
+name: Affiliate YouTube - Upload (DFM; FAP dan MT nonaktif)
 on:
   # Pemicu utama: SP_Trigger.gs (Apps Script) ngirim run-main-automation tiap ~15 menit.
   # Cron GitHub di bawah cuma cadangan, sering telat berjam-jam / kelewat.
@@ -18,7 +18,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        akun: [DFM, FAP, MT]
+        akun: [DFM]  # FAP dan MT dimatikan dulu (17 Des 2026); tambahkan lagi kalau mau diaktifkan
     defaults:
       run:
         working-directory: sp-youtube
