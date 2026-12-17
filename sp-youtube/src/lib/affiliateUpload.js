@@ -2,8 +2,9 @@
 //
 // Beda dengan mainUpload.js (KALENDER KONTEN):
 // - File diambil langsung pakai DRIVE FILE ID (bukan cari nama di satu folder), support Shared Drive.
-// - Tiap run cuma upload sedikit (MAX_UPLOADS_PER_RUN) + ada batas harian (MAX_UPLOADS_PER_DAY),
-//   supaya kuota YouTube gak kehabisan buat upload konten reguler SP.
+// - Mode "jadwalkan sekaligus": tiap run upload sampai MAX_UPLOADS_PER_RUN video untuk baris yang jadwalnya
+//   <= AHEAD_DAYS hari ke depan (default 30 hari). Batas harian per akun (MAX_UPLOADS_PER_DAY) default longgar;
+//   yang menahan sebenarnya kuota YouTube. Kena limit => berhenti, tunggu kuota reset, run berikutnya lanjut.
 // - Kena limit/kuota YouTube => run berhenti, baris TETAP "Belum" (antri), run berikutnya lanjut.
 //   Status "Gagal" cuma buat error beneran (file gak ada, file rusak, dll).
 // - Kolom status per akun: "STATUS <AKUN>" & "VIDEO ID <AKUN>" (default AKUN = SP).
@@ -26,9 +27,9 @@ const AFF = {
   SHEET_NAME: process.env.AFFILIATE_SHEET_NAME || "UPLOAD AFFILIATE NOV",
   AKUN,
 
-  MAX_UPLOADS_PER_RUN: intEnv("AFFILIATE_MAX_UPLOADS_PER_RUN", 1),
-  MAX_UPLOADS_PER_DAY: intEnv("AFFILIATE_MAX_UPLOADS_PER_DAY", 7),
-  AHEAD_DAYS: intEnv("AFFILIATE_AHEAD_DAYS", 3), // cuma upload baris yang jadwalnya <= N hari ke depan
+  MAX_UPLOADS_PER_RUN: intEnv("AFFILIATE_MAX_UPLOADS_PER_RUN", 12),
+  MAX_UPLOADS_PER_DAY: intEnv("AFFILIATE_MAX_UPLOADS_PER_DAY", 200),
+  AHEAD_DAYS: intEnv("AFFILIATE_AHEAD_DAYS", 30), // cuma upload baris yang jadwalnya <= N hari ke depan
   MIN_LEAD_MINUTES: 30, // jadwal tayang minimal 30 menit dari sekarang (biar YouTube sempat proses)
   // Anti dobel: sebelum upload, cek dulu apakah video dgn judul sama sudah masuk channel dalam N jam terakhir.
   DEDUPE_LOOKBACK_HOURS: 6,
@@ -40,6 +41,7 @@ const AFF = {
   COL_JAM: "JAM (WIB)",
   COL_JUDUL: "JUDUL",
   COL_BRAND: "BRAND",
+  COL_DESKRIPSI: "DESKRIPSI", // opsional: kalau diisi, dipakai sebagai kalimat deskripsi menggantikan judul
   COL_FILE_ID: "DRIVE FILE ID",
   COL_CATATAN: "CATATAN",
   COL_STATUS: `STATUS ${AKUN}`,
@@ -96,7 +98,7 @@ function buildTitle(judul) {
   return base + suffix;
 }
 
-function buildDescription(judul, brand) {
+function buildDescription(judul, brand, deskripsi) {
   // Hashtag channel: SP default #ShoePolice. Akun lain kosong, kecuali diisi lewat env AFFILIATE_EXTRA_TAG
   // (tanpa tanda #), supaya channel DFM/FAP/MT ga ikut bawa hashtag SP.
   const extra = String(process.env.AFFILIATE_EXTRA_TAG || (AKUN === "SP" ? "ShoePolice" : "")).replace(/[^A-Za-z0-9]/g, "");
@@ -104,7 +106,8 @@ function buildDescription(judul, brand) {
   if (extra) tags.push(`#${extra}`);
   const brandTag = String(brand || "").replace(/[^A-Za-z0-9]/g, "");
   if (brandTag) tags.unshift(`#${brandTag}`);
-  const head = `${String(judul || "").trim()}\n\n${tags.join(" ")}`;
+  const body = String(deskripsi || "").trim() || String(judul || "").trim();
+  const head = `${body}\n\n${tags.join(" ")}`;
   const template = CONFIG.DESCRIPTION_TEMPLATE || "";
   const full = template ? `${head}\n\n${template}` : head;
   return full.substring(0, CONFIG.MAX_DESCRIPTION_LENGTH);
@@ -353,7 +356,7 @@ async function uploadPendingRows(rows, headerMap, { sheets, drive, youtube }) {
       const file = await getDriveFileStream(drive, fileId);
       const uploaded = await uploadVideo(youtube, {
         title,
-        description: buildDescription(judul, row[AFF.COL_BRAND]),
+        description: buildDescription(judul, row[AFF.COL_BRAND], row[AFF.COL_DESKRIPSI]),
         fileStream: file.stream,
         privacyStatus: "private",
         publishAt: jadwal.toISOString(),
