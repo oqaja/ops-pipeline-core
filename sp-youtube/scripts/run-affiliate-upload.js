@@ -10,9 +10,13 @@
   }
   const { getGoogleAuthClients } = require("../src/lib/googleAuth");
   const { getYoutubeClient } = require("../src/lib/youtubeAuth");
+  const { assertExpectedChannel } = require("../src/lib/youtubeChannel");
+  const { CONFIG } = require("../src/lib/config");
   const { runAffiliateUpload } = require("../src/lib/affiliateUpload");
   const { sheets, drive } = await getGoogleAuthClients();
   const { youtube } = await getYoutubeClient();
+  // Script ini juga dipakai akun lain (DFM dst) - pengecekan nama channel cuma buat SP.
+  if (akun === "SP") await assertExpectedChannel(youtube, CONFIG.EXPECTED_CHANNEL_TITLE);
   await runAffiliateUpload({ sheets, drive, youtube });
 })().catch((e) => {
   console.error("FATAL ERROR:", e);
