@@ -13,6 +13,7 @@
     "affiliate-insight": "node scripts/run-affiliate-insight.js",
     "post-insights": "node scripts/run-post-insights.js",
     "backfill-post-insights": "node scripts/run-backfill-post-insights.js",
+    "cleanup-channel-lain": "node scripts/run-cleanup-channel-lain.js",
     "account-snapshot": "node scripts/run-account-snapshot.js",
     "comments": "node scripts/run-comments.js",
     "regen-token": "node scripts/regen-refresh-token.js",
