@@ -77,7 +77,7 @@ async function assertExpectedChannel(youtube, expectedTitle) {
   const norm = (x) => String(x || "").trim().toLowerCase();
   if (norm(title) !== norm(expectedTitle)) {
     throw new Error(
-      `Token YouTube nyambung ke channel "${title}", bukan "${expectedTitle}". Nggak ada yang ditulis ke sheet. ` +
+      `Token YouTube nyambung ke channel "${title}", bukan "${expectedTitle}". Run dihentikan sebelum upload atau nulis apa pun. ` +
       "Generate ulang SP_YT_REFRESH_TOKEN dan pilih channel yang benar."
     );
   }
