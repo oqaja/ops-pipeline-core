@@ -71,6 +71,35 @@ function parseISO8601Duration(iso) {
   return hours * 3600 + minutes * 60 + seconds;
 }
 
+/** Berhenti (error) kalau token YouTube nyambung ke channel lain. Dipanggil SEBELUM nulis apa pun ke sheet. */
+async function assertExpectedChannel(youtube, expectedTitle) {
+  const { title } = await getChannelStatistics(youtube);
+  const norm = (x) => String(x || "").trim().toLowerCase();
+  if (norm(title) !== norm(expectedTitle)) {
+    throw new Error(
+      `Token YouTube nyambung ke channel "${title}", bukan "${expectedTitle}". Nggak ada yang ditulis ke sheet. ` +
+      "Generate ulang SP_YT_REFRESH_TOKEN dan pilih channel yang benar."
+    );
+  }
+}
+
+/** Pemilik + judul + tanggal tayang per video ID (boleh > 50). ID yang nggak ada di hasil = dihapus/di-private. */
+async function getVideoOwners(youtube, videoIds) {
+  const map = {};
+  for (let i = 0; i < videoIds.length; i += 50) {
+    const res = await youtube.videos.list({ part: ["snippet"], id: videoIds.slice(i, i + 50), maxResults: 50 });
+    for (const item of res.data.items || []) {
+      map[item.id] = {
+        channelId: item.snippet.channelId,
+        channelTitle: item.snippet.channelTitle,
+        title: item.snippet.title,
+        publishedAt: item.snippet.publishedAt,
+      };
+    }
+  }
+  return map;
+}
+
 /** Ambil durasi untuk sampai 50 video ID sekaligus. */
 async function getVideoDetails(youtube, videoIds) {
   if (videoIds.length === 0) return {};
@@ -87,4 +116,4 @@ async function getVideoDetails(youtube, videoIds) {
   return map;
 }
 
-module.exports = { getChannelInfo, listUploadsPage, findRecentUploadByTitle, getChannelStatistics, getVideoDetails, parseISO8601Duration };
+module.exports = { getChannelInfo, listUploadsPage, findRecentUploadByTitle, getChannelStatistics, getVideoDetails, getVideoOwners, assertExpectedChannel, parseISO8601Duration };

@@ -6,7 +6,7 @@ const {
 } = require("./sheetsHelper");
 const { getState, setState, deleteState, reportBackfillDone } = require("./stateStore");
 const { parseFlexibleDate, toSheetDateString } = require("./dateUtils");
-const { getChannelInfo, listUploadsPage, getChannelStatistics, getVideoDetails } = require("./youtubeChannel");
+const { getChannelInfo, listUploadsPage, getChannelStatistics, getVideoDetails, getVideoOwners, assertExpectedChannel } = require("./youtubeChannel");
 const { readInsightFilter, describeFilter, inDateRange, jenisCocok } = require("./insightFilter");
 
 const VIDEO_INSIGHT_HEADERS = [
@@ -182,6 +182,46 @@ async function finalizeVideoSheet(sheets, sheetName, { normalize = false } = {})
   await sortByColumnDesc(sheets, CONFIG.INSIGHTS_SPREADSHEET_ID, sheetName, "Tanggal Upload");
 }
 
+/** Pilih baris yang Views-nya kosong & sudah waktunya dicoba lagi (terbaru dulu). Tanggal sheet = serial WIB. */
+function pilihBarisKosong(rows, nowMs) {
+  const nowSerial = (nowMs + 7 * 3600000) / 86400000 + 25569;
+  return rows
+    .filter((r) => {
+      if (!String(r["Video ID"] || "").trim() || String(r["Views"]).trim() !== "") return false;
+      const umur = nowSerial - Number(r["Tanggal Upload"]);
+      if (!(umur >= CONFIG.FILL_EMPTY_MIN_AGE_DAYS && umur <= CONFIG.FILL_EMPTY_MAX_AGE_DAYS)) return false;
+      const sejakUpdateJam = (nowSerial - (Number(r["Terakhir Update"]) || 0)) * 24;
+      return sejakUpdateJam >= CONFIG.FILL_EMPTY_RETRY_HOURS;
+    })
+    .sort((a, b) => Number(b["Tanggal Upload"]) - Number(a["Tanggal Upload"]))
+    .slice(0, CONFIG.FILL_EMPTY_MAX_PER_RUN);
+}
+
+/** Tarik ulang insight baris yang masih kosong. Return jumlah baris yang ditulis. */
+async function fillEmptyRows({ sheets, youtube, youtubeAnalytics }) {
+  const rows = [];
+  for (const name of VIDEO_SHEETS) {
+    rows.push(...(await readSheetAsObjects(sheets, CONFIG.INSIGHTS_SPREADSHEET_ID, name)).rows);
+  }
+  const kandidat = pilihBarisKosong(rows, Date.now());
+  if (kandidat.length === 0) return 0;
+
+  const { channelId } = await getChannelInfo(youtube);
+  const ids = [...new Set(kandidat.map((r) => String(r["Video ID"]).trim()))];
+  const owners = await getVideoOwners(youtube, ids);
+  const videos = ids
+    .filter((id) => owners[id] && owners[id].channelId === channelId)
+    .map((id) => ({ videoId: id, title: owners[id].title, publishedAt: owners[id].publishedAt }));
+  const hilang = ids.filter((id) => !owners[id]).length;
+  const channelLain = ids.length - videos.length - hilang;
+
+  const r = videos.length
+    ? await processVideos(videos, { sheets, youtube, youtubeAnalytics })
+    : { shorts: 0, landscape: 0 };
+  console.log(`Baris kosong: ${r.shorts + r.landscape} ditarik ulang, ${hilang} videonya sudah nggak ada, ${channelLain} milik channel lain.`);
+  return r.shorts + r.landscape;
+}
+
 /**
  * Refresh insight video TERBARU (MAX_INSIGHTS_BATCH video paling baru). Selalu mulai
  * dari video terbaru - tidak pakai cursor yang muter. Untuk mengisi seluruh histori,
@@ -194,6 +234,7 @@ async function finalizeVideoSheet(sheets, sheetName, { normalize = false } = {})
 async function runPostInsights({ sheets, youtube, youtubeAnalytics }) {
   const filter = readInsightFilter();
   console.log(`Filter: ${describeFilter(filter)}`);
+  await assertExpectedChannel(youtube, CONFIG.EXPECTED_CHANNEL_TITLE);
 
   const { uploadsPlaylistId } = await getChannelInfo(youtube);
   await ensureVideoSheets(sheets);
@@ -273,11 +314,13 @@ async function runPostInsights({ sheets, youtube, youtubeAnalytics }) {
     console.log(`(peringatan) Berhenti di batas ${maxPages} halaman - rentang mungkin belum ketarik semua. Persempit rentang atau naikin MAX_INSIGHTS_RANGE_PAGES.`);
   }
 
-  if (total.shorts + total.landscape + total.skipped === 0) {
-    console.log("Tidak ada video yang cocok.");
-    return;
-  }
-  console.log(`Refresh selesai: ${total.shorts} Shorts, ${total.landscape} Landscape, ${total.skipped} ditunda.`);
+  const adaRefresh = total.shorts + total.landscape + total.skipped > 0;
+  if (!adaRefresh) console.log("Tidak ada video yang cocok.");
+  else console.log(`Refresh selesai: ${total.shorts} Shorts, ${total.landscape} Landscape, ${total.skipped} ditunda.`);
+
+  // Run rutin doang: kejar baris yang masih kosong walau videonya sudah keluar dari 50 terbaru.
+  const diisi = filter ? 0 : await fillEmptyRows({ sheets, youtube, youtubeAnalytics });
+  if (!adaRefresh && diisi === 0) return;
 
   await resolveCrossSheetDuplicates(sheets);
   for (const name of VIDEO_SHEETS) await finalizeVideoSheet(sheets, name);
@@ -296,6 +339,7 @@ async function backfillAllVideos({ sheets, youtube, youtubeAnalytics }) {
     reportBackfillDone(true);
     return;
   }
+  await assertExpectedChannel(youtube, CONFIG.EXPECTED_CHANNEL_TITLE);
 
   const { uploadsPlaylistId } = await getChannelInfo(youtube);
   await ensureVideoSheets(sheets);
@@ -350,6 +394,7 @@ async function backfillAllVideos({ sheets, youtube, youtubeAnalytics }) {
 }
 
 async function runAccountSnapshot({ sheets, youtube }) {
+  await assertExpectedChannel(youtube, CONFIG.EXPECTED_CHANNEL_TITLE);
   await ensureSheetWithHeaders(sheets, CONFIG.INSIGHTS_SPREADSHEET_ID, CONFIG.INSIGHTS_ACCOUNT_SHEET_NAME, ACCOUNT_INSIGHT_HEADERS);
 
   const stats = await getChannelStatistics(youtube);
@@ -371,4 +416,36 @@ async function runAccountSnapshot({ sheets, youtube }) {
   console.log(`Snapshot akun tersimpan: ${stats.subscriberCount} subscribers, ${stats.viewCount} total views.`);
 }
 
-module.exports = { runPostInsights, backfillAllVideos, runAccountSnapshot };
+/**
+ * Cari baris di tab Shorts/Landscape yang videonya milik channel LAIN (dicek ke YouTube per Video ID).
+ * Cuma lapor, kecuali hapus=true. Video yang nggak ketemu di YouTube TIDAK dihapus, cuma dihitung.
+ */
+async function cleanupForeignVideos({ sheets, youtube }, { hapus = false, maksHapus = 100 } = {}) {
+  await assertExpectedChannel(youtube, CONFIG.EXPECTED_CHANNEL_TITLE);
+  const { channelId } = await getChannelInfo(youtube);
+
+  const temuan = [];
+  for (const name of VIDEO_SHEETS) {
+    const { rows } = await readSheetAsObjects(sheets, CONFIG.INSIGHTS_SPREADSHEET_ID, name);
+    const ids = [...new Set(rows.map((r) => String(r["Video ID"] || "").trim()).filter(Boolean))];
+    const owners = await getVideoOwners(youtube, ids);
+    const asing = rows.filter((r) => {
+      const o = owners[String(r["Video ID"] || "").trim()];
+      return o && o.channelId !== channelId;
+    });
+    for (const r of asing) {
+      const o = owners[String(r["Video ID"]).trim()];
+      console.log(`  [${name}] baris ${r._rowNumber} | ${o.channelTitle} | ${r["Video ID"]} | ${r["Judul Video"]}`);
+    }
+    console.log(`${name}: ${rows.length} baris dicek, ${asing.length} milik channel lain, ${ids.filter((id) => !owners[id]).length} nggak ketemu di YouTube (dibiarkan).`);
+    temuan.push({ name, nomor: asing.map((r) => r._rowNumber) });
+  }
+
+  const total = temuan.reduce((n, t) => n + t.nomor.length, 0);
+  if (!hapus) return console.log(`Mode cek saja: ${total} baris bakal dihapus kalau 'hapus' dicentang.`);
+  if (total > maksHapus) throw new Error(`Ada ${total} baris, lebih dari batas aman ${maksHapus}. Nggak ada yang dihapus - cek dulu daftarnya.`);
+  for (const t of temuan) await deleteRowsByNumbers(sheets, CONFIG.INSIGHTS_SPREADSHEET_ID, t.name, t.nomor);
+  console.log(`Selesai: ${total} baris dihapus.`);
+}
+
+module.exports = { pilihBarisKosong, fillEmptyRows, cleanupForeignVideos, runPostInsights, backfillAllVideos, runAccountSnapshot };
